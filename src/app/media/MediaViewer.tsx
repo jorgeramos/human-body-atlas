@@ -14,11 +14,28 @@ import { EXHIBITS } from '@/modules/exhibits';
 import { structureForNode } from '@/modules/catalog';
 import { newId } from '../notes/useNotes';
 import { useMachines } from '../machines';
+import { useEngine } from '../useEngine';
 
 /**
  * Floating media viewer for interactive 3D exhibits and 3D model attachments.
  * Separate from the body scene by design: supplemental material, not anatomy-in-place.
  */
+/** While media is open, suspend the body scene and pause the cardiac timeline; restore on close. */
+function useSuspendBody(open: boolean) {
+  const engine = useEngine();
+  const { playback } = useMachines();
+  useEffect(() => {
+    if (!open) return;
+    const wasPlaying = playback.getSnapshot().matches('playing');
+    playback.send({ type: 'PAUSE' });
+    engine.suspend();
+    return () => {
+      engine.resume();
+      if (wasPlaying) playback.send({ type: 'PLAY' });
+    };
+  }, [open, engine, playback]);
+}
+
 export function MediaViewer() {
   const [view, setView] = useAtom(mediaViewAtom);
   const { noteEditor } = useMachines();
@@ -30,6 +47,7 @@ export function MediaViewer() {
   const [notes, setNotes] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, number>>({});
   const navMode = useAtomValue(navModeAtom);
+  useSuspendBody(!!view);
   useEffect(() => viewerRef.current?.setNavMode(navMode), [navMode, view]);
 
   useEffect(() => {

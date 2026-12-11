@@ -41,7 +41,7 @@ export class MiniViewer {
   /** Atlas-style callouts: a left column of labels with leader lines drawn in SVG. */
   private overlay = document.createElement('div');
   private svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  private callouts: { id: string; el: HTMLElement; anchor: Object3D; line: SVGPathElement; dot: SVGCircleElement }[] = [];
+  private callouts: { id: string; side: 'left' | 'right'; el: HTMLElement; anchor: Object3D; line: SVGPathElement; dot: SVGCircleElement }[] = [];
   private raf = 0;
   private last = performance.now();
   private down = new Vector2();
@@ -157,7 +157,29 @@ export class MiniViewer {
         dot.setAttribute('class', 'callout-dot');
         dot.style.setProperty('--hs-color', h.color ?? '#fff');
         this.svg.append(line, dot);
-        this.callouts.push({ id: h.id, el: div, anchor, line, dot });
+        this.callouts.push({ id: h.id, side: 'left', el: div, anchor, line, dot });
+        if (h.aside) {
+          const aside = document.createElement('div');
+          aside.className = 'callout-aside';
+          aside.style.setProperty('--hs-color', h.color ?? '#fff');
+          aside.textContent = h.aside;
+          aside.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.select(h.id);
+          });
+          this.overlay.appendChild(aside);
+          const a2 = new Object3D();
+          a2.position.set(...(h.asideAnchor ?? h.anchor ?? [0, 0, 0]));
+          h.object.add(a2);
+          const l2 = document.createElementNS(ns, 'path');
+          l2.setAttribute('class', 'callout-leader');
+          const d2 = document.createElementNS(ns, 'circle');
+          d2.setAttribute('r', '3');
+          d2.setAttribute('class', 'callout-dot');
+          d2.style.setProperty('--hs-color', h.color ?? '#fff');
+          this.svg.append(l2, d2);
+          this.callouts.push({ id: `${h.id}#aside`, side: 'right', el: aside, anchor: a2, line: l2, dot: d2 });
+        }
       } else {
         div.className = 'hotspot flex items-center gap-1.5';
         div.innerHTML = `<span class="dot"></span><span class="tag"></span>`;
@@ -210,6 +232,7 @@ export class MiniViewer {
   select(id: string | null): void {
     this.selected = id;
     for (const [hid, el] of this.labelEls) el.classList.toggle('is-selected', hid === id);
+    for (const c of this.callouts) if (c.side === 'right') c.el.classList.toggle('is-selected', c.id === `${id}#aside`);
     for (const [mesh, h] of this.owner) {
       const m = mesh.material as MeshPhysicalMaterial;
       if (m.emissive) m.emissive.setScalar(h.id === id ? 0.25 : 0);
@@ -278,23 +301,31 @@ export class MiniViewer {
     if (!this.callouts.length) return;
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
-    const pts = this.callouts.map((c) => {
+    const all = this.callouts.map((c) => {
       c.anchor.getWorldPosition(this.tmp).project(this.camera);
       return { c, x: (this.tmp.x * 0.5 + 0.5) * w, y: (-this.tmp.y * 0.5 + 0.5) * h, vis: this.tmp.z < 1, lh: c.el.offsetHeight, lw: c.el.offsetWidth };
     });
-    const minX = Math.min(...pts.map((p) => p.x));
-    const maxW = Math.max(...pts.map((p) => p.lw));
-    const right = Math.max(maxW + 10, Math.min(minX - 48, w * 0.42));
-    const ys = stackCallouts(pts.map((p) => ({ id: p.c.id, y: p.y, h: p.lh })), 8, h - 8, 6);
-    for (const p of pts) {
-      const y = ys[p.c.id]!;
-      p.c.el.style.transform = `translate(${right - p.lw}px, ${y - p.lh / 2}px)`;
-      p.c.el.style.visibility = p.vis ? '' : 'hidden';
-      const elbow = right + 14;
-      p.c.line.setAttribute('d', `M ${right} ${y} L ${elbow} ${y} L ${p.x} ${p.y}`);
-      p.c.line.style.visibility = p.vis ? '' : 'hidden';
-      p.c.dot.setAttribute('cx', String(p.x));
-      p.c.dot.setAttribute('cy', String(p.y));
+    for (const side of ['left', 'right'] as const) {
+      const pts = all.filter((p) => p.c.side === side);
+      if (!pts.length) continue;
+      const maxW = Math.max(...pts.map((p) => p.lw));
+      // Column edge facing the model: left column's right edge, right column's left edge.
+      const edge =
+        side === 'left'
+          ? Math.max(maxW + 10, Math.min(Math.min(...pts.map((p) => p.x)) - 48, w * 0.42))
+          : Math.min(w - maxW - 10, Math.max(Math.max(...pts.map((p) => p.x)) + 48, w * 0.58));
+      const ys = stackCallouts(pts.map((p) => ({ id: p.c.id, y: p.y, h: p.lh })), 8, h - 8, 6);
+      for (const p of pts) {
+        const y = ys[p.c.id]!;
+        const x = side === 'left' ? edge - p.lw : edge;
+        p.c.el.style.transform = `translate(${x}px, ${y - p.lh / 2}px)`;
+        p.c.el.style.visibility = p.vis ? '' : 'hidden';
+        const elbow = side === 'left' ? edge + 14 : edge - 14;
+        p.c.line.setAttribute('d', `M ${edge} ${y} L ${elbow} ${y} L ${p.x} ${p.y}`);
+        p.c.line.style.visibility = p.vis ? '' : 'hidden';
+        p.c.dot.setAttribute('cx', String(p.x));
+        p.c.dot.setAttribute('cy', String(p.y));
+      }
     }
   }
 }

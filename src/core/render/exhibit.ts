@@ -27,6 +27,10 @@ export interface ExhibitHotspot {
   index?: number;
   /** Local point on `object` where the callout's leader line attaches (default: front centre). */
   anchor?: Vec3;
+  /** Small secondary label shown in a right-hand column (e.g. thickness · % of total). */
+  aside?: string;
+  /** Local point for the aside's leader line. */
+  asideAnchor?: Vec3;
 }
 
 export interface Exhibit {

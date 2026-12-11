@@ -40,8 +40,16 @@ never in atoms or localStorage.
 - **Coordinate frame** = HRA "VH_M" frame: metres, **+x = patient's LEFT**, +y up, **+z anterior**.
   Origin ≈ mid-body (feet at y ≈ −0.915, eyes ≈ 0.80, heart ≈ (0.02, 0.475, 0.045)). Author all
   procedural geometry in this frame. Limb landmarks: `modules/cardiovascular/logic/limb-vessels.ts#LIMB`.
-- **IDs**: content ids are `<module>.<kebab>` (`cv.left-ventricle`). 3D node ids are the HRA node
-  names (`VH_M_…`) or procedural `<module>.proc.<l|r>-<name>`. Map them in `content/mesh-map.ts`.
+- **IDs**: content ids are `<module>.<kebab>` (`cv.left-ventricle`). 3D node ids are canonical,
+  sex-neutral HRA names `HRA_…` (the asset pipeline renames `VH_M_`/`VH_F_` and applies per-profile
+  aliases where the datasets differ) or procedural `<module>.proc.<…>`. Map them in `content/mesh-map.ts`.
+  Never key anything on `VH_M_`/`VH_F_`.
+- **Body profiles & availability** (`core/model/profiles.ts`): bodies are *profiles* (male, female —
+  deliberately not binary; future intersex/developmental variants are new profiles). Every content
+  entity (structure, layer, media, tour, question) is **global by default**; profile-specific content
+  sets `availability: onlyFor('female', …)`. UI must filter with `availableFor`/`isAvailable` and show
+  `availabilityLabel`. Assets per profile live in `public/models/hra/<profile>/` + `modules/body/profiles.ts`;
+  author geometry in the male reference frame and map it with `modules/body/logic/frame.ts#mapPoint`.
 - **Colour convention** (`core/render/materials.ts#PALETTE`): oxygenated red, deoxygenated blue,
   portal purple, nerves yellow, lymph green, bone ivory. The pulmonary circuit is inverted
   (pulmonary arteries blue, veins red) — keep it that way.
@@ -70,9 +78,17 @@ never in atoms or localStorage.
 - Panels are collapsible (`leftPanelOpenAtom`/`rightPanelOpenAtom`); floating UI uses the
   `--left-inset`/`--right-inset` CSS variables, and a reopen button must always be visible.
 
+### Media linking & resources
+- `MediaItem.related` for explicit links; media sharing a structure link automatically
+  (`relatedMedia`). The viewer shows "See also" per selected part and a Back button (`MediaView.prev`).
+- Opening any media suspends the body engine + cardiac timeline (`engine.suspend/resume`) and
+  restores playback on close. New animated surfaces must respect this.
+
 ### Exhibit style
 Illustrated-atlas look: saturated coloured-pencil canvas textures, soft lighting (viewer exposure
-≈ 0.8), numbered callouts (`ExhibitHotspot.index/description/anchor`) with leader lines, a "not to
+≈ 0.8), numbered callouts (`ExhibitHotspot.index/description/anchor`) laid out as a left column with SVG
+leader lines (`core/model/callouts.ts#stackCallouts`), optional right-hand `aside` labels (e.g.
+thickness · % with `percentShares`, which always sums to 100), a "not to
 scale" note in `Exhibit.notes`, and direct manipulation (`Exhibit.dragParam`) mirrored by a slider.
 
 ## 3. Adding a new body-system module (e.g. respiratory)

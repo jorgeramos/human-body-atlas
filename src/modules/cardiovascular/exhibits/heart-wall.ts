@@ -11,7 +11,8 @@ import { createRng, type Rng } from '../../../core/model/random';
 import { branch, canvas, pencil, toTexture } from './pencil';
 import { curveThrough, taperedTube } from '../../../core/render/geometry';
 import { PALETTE } from '../../../core/render/materials';
-import { wallBands, WALL_LAYERS } from '../logic/heart-wall';
+import { wallBands, wallComposition, WALL_LAYERS } from '../logic/heart-wall';
+import { formatMm, percentShares } from '../../../core/model/numbers';
 
 /**
  * "Exploded 3D layer view" of the heart wall: curved, pillow-like sheets stacked
@@ -200,6 +201,8 @@ export function heartWallExhibit(): Exhibit {
   root.rotation.set(0.18, -0.38, 0);
 
   const outerFirst = [...WALL_LAYERS].reverse();
+  const composition = new Map(wallComposition(WALL_LAYERS, percentShares).map((c) => [c.id, c]));
+  const totalMm = WALL_LAYERS.reduce((a, l) => a + (l.realMm ?? 0), 0);
   return {
     root,
     hotspots: outerFirst.map((l, i) => ({
@@ -210,6 +213,8 @@ export function heartWallExhibit(): Exhibit {
       color: l.color,
       object: groups.get(l.id)!,
       anchor: [-W / 2 + 0.004, -ARCH * 0.85, 0] as const,
+      aside: `${formatMm(composition.get(l.id)!.mm)} · ${composition.get(l.id)!.pct}%`,
+      asideAnchor: [W / 2 - 0.004, -ARCH * 0.85, 0] as const,
     })),
     view: { position: [0.05, 0.11, 0.42], target: [-0.022, -0.004, 0] },
     params: [{ id: 'explode', label: 'Separate layers', min: 0, max: 1, step: 0.01, value: initial, hint: 'Tip: drag up/down on the stack.' }],
@@ -218,7 +223,8 @@ export function heartWallExhibit(): Exhibit {
     },
     dragParam: { id: 'explode', pixelsPerRange: 260 },
     notes: [
-      'Layers are enlarged and separated for clarity — not to scale (real LV wall ≈ 1 cm; endocardium < 0.1 mm).',
+      'Layers are enlarged and separated for clarity — not to scale.',
+      `Right-hand labels: typical adult LV thickness and share of the total wall (${formatMm(totalMm)} = 100%). Real values vary — epicardial fat can add several mm.`,
       'Fibrous + parietal pericardium form the pericardial sac; the epicardium is the visceral layer of the same serous membrane.',
     ],
   };

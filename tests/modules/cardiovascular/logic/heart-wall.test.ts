@@ -64,3 +64,22 @@ describe('heart wall', () => {
     ]);
   });
 });
+
+import { wallComposition } from '../../../../src/modules/cardiovascular/logic/heart-wall';
+import { percentShares } from '../../../../src/core/model/numbers';
+
+describe('wall composition', () => {
+  it('real thickness shares sum to exactly 100% with myocardium dominant', () => {
+    const c = wallComposition(WALL_LAYERS, percentShares);
+    expect(Math.round(c.reduce((a, x) => a + x.pct, 0) * 10) / 10).toBe(100);
+    const myo = c.find((x) => x.id.endsWith('myocardium'))!;
+    expect(myo.mm).toBe(10);
+    expect(myo.pct).toBeGreaterThan(75);
+    for (const x of c) expect(x.mm).toBeGreaterThan(0);
+  });
+
+  it('layers without a real thickness count as zero', () => {
+    const c = wallComposition([{ id: 'a', name: 'A', thickness: 1, color: '#000' }, { id: 'b', name: 'B', thickness: 1, color: '#000', realMm: 2 }], percentShares);
+    expect(c.map((x) => [x.mm, x.pct])).toEqual([[0, 0], [2, 100]]);
+  });
+});

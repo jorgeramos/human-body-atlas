@@ -559,9 +559,27 @@ export class Engine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.labelRenderer.setSize(w, h);
+    // setSize clears the canvas; keep the frozen frame visible while suspended.
+    if (this.suspended) this.renderer.render(this.scene, this.camera);
   };
 
+  private suspended = false;
+
+  /** Stop rendering & animation (e.g. while a media viewer covers the body). The last frame stays visible. */
+  suspend(): void {
+    this.suspended = true;
+    cancelAnimationFrame(this.raf);
+  }
+
+  resume(): void {
+    if (!this.suspended) return;
+    this.suspended = false;
+    this.last = performance.now();
+    this.loop();
+  }
+
   private loop = () => {
+    if (this.suspended) return;
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.last) / 1000);

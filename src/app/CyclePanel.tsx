@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { cycleSpeedAtom, heartRateAtom, themeAtom } from '@/core/state/atoms';
+import { cycleSpeedAtom, heartRateAtom, mediaViewAtom, themeAtom } from '@/core/state/atoms';
+import { useAtomValue } from 'jotai';
 import { HR_MAX, HR_MIN, haemodynamics, PHASES, phaseAt, sampleSignal, timingFor, valveOpenness, type ValveId } from '@/modules/cardiovascular/logic/cycle';
 import { cn } from '@/lib/utils';
 import { useCardio } from './useEngine';
@@ -26,6 +27,7 @@ export function CyclePanel() {
   const [hr, setHr] = useAtom(heartRateAtom);
   const [speed, setSpeed] = useAtom(cycleSpeedAtom);
   const [theme] = useAtom(themeAtom);
+  const mediaOpen = !!useAtomValue(mediaViewAtom);
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [valves, setValves] = useState<Record<ValveId, boolean>>({ tricuspid: true, mitral: true, pulmonary: false, aortic: false });
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -33,6 +35,7 @@ export function CyclePanel() {
   const hd = haemodynamics(hr);
 
   useEffect(() => {
+    if (mediaOpen) return; // body suspended while media is open — no need to redraw
     let raf = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -47,7 +50,7 @@ export function CyclePanel() {
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [cardio, theme]);
+  }, [cardio, theme, mediaOpen]);
 
   const phase = PHASES[phaseIndex]!;
   return (

@@ -2,9 +2,9 @@
 
 ## 3D models — HuBMAP Human Reference Atlas (HRA)
 
-`public/models/hra/heart.glb`, `vasculature.glb`, `skin.glb`, `lungs.glb` are derived (simplified and
+`public/models/hra/{male,female}/heart.glb`, `vasculature.glb`, `skin.glb`, `lungs.glb` are derived (simplified and
 meshopt-compressed by `scripts/prepare-assets.mjs`) from the **HRA 3D Reference Object Library v1.2**
-male models (`VH_M_Heart`, `VH_M_Blood_Vasculature`, `VH_M_Skin`, `VH_M_Lung`), created by the
+male and female models (`VH_M_*` / `VH_F_*`: Heart, Blood_Vasculature, Skin, Lung), created by the
 HuBMAP Consortium from the Visible Human Project data.
 
 - Source: https://github.com/hubmapconsortium/ccf-releases/tree/main/v1.2/models
