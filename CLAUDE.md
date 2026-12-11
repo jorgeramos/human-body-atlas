@@ -2,7 +2,7 @@
 
 A multi-subject learning hub (landing page → subjects → level-tagged modules). First app: the
 interactive 3D Human Body Atlas (Three.js + React + TypeScript + Vite, shadcn/ui + Tailwind v4,
-Jotai, XState, Dexie). Live: https://jorgeramos.github.io/human-body-atlas/
+Jotai, XState, Dexie). Live: https://jorgeramos.github.io/study-hub/
 
 **Always load the `learning-hub` skill first** (hub, catalogue, levels, adding modules, deployment).
 For work inside the anatomy atlas also load **`body-builder`** (architecture, coordinate conventions,

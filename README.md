@@ -1,7 +1,7 @@
 # Study Hub
 
 Interactive learning modules organised by **subject** and **level** — from grade school to medical
-school. **Live:** https://jorgeramos.github.io/human-body-atlas/
+school. **Live:** https://jorgeramos.github.io/study-hub/
 
 Pick your level on the landing page to see the modules made for you. First available module:
 the **Human Body Atlas — cardiovascular system** — heart chambers, valves, coronary vessels, great vessels and
