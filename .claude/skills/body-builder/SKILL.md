@@ -59,6 +59,22 @@ never in atoms or localStorage.
 - Persist small UI prefs with `atomWithStorage` (`hb.*` keys). Never put blobs or notes in localStorage.
 - **Git**: conventional commits; **never add Co-Authored-By/AI attribution trailers**.
 
+### Navigation & input (keep consistent everywhere)
+- Nav modes live in `navModeAtom` and map onto OrbitControls via `core/render/nav.ts#applyNavMode`
+  (orbit / pan / zoom for the primary drag; touch one-finger follows the mode, two-finger pinch+pan).
+- Trackpad gestures (`attachTrackpadGestures`, mapping in `core/model/gestures.ts`): pinch = zoom,
+  Shift/⌘ + two-finger = pan, Option + two-finger = orbit; plain wheel zooms.
+- Keyboard: R/H/Z/F, +/−, hold Space = temporary pan. Double-tap (touch) / double-click = focus.
+- Every 3D surface (body engine and `MiniViewer`) must support all of the above; canvases use
+  `touch-action: none`. Bottom `NavToolbar` acts on the media viewer when open (`app/viewport.ts`).
+- Panels are collapsible (`leftPanelOpenAtom`/`rightPanelOpenAtom`); floating UI uses the
+  `--left-inset`/`--right-inset` CSS variables, and a reopen button must always be visible.
+
+### Exhibit style
+Illustrated-atlas look: saturated coloured-pencil canvas textures, soft lighting (viewer exposure
+≈ 0.8), numbered callouts (`ExhibitHotspot.index/description/anchor`) with leader lines, a "not to
+scale" note in `Exhibit.notes`, and direct manipulation (`Exhibit.dragParam`) mirrored by a slider.
+
 ## 3. Adding a new body-system module (e.g. respiratory)
 
 1. **Assets** — prefer HRA reference organs (CC BY 4.0, same frame): list them in

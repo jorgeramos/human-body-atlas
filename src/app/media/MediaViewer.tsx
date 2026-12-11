@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAtom } from 'jotai';
-import { Box, NotebookPen, X } from 'lucide-react';
+import { useAtom, useAtomValue } from 'jotai';
+import { Asterisk, Box, NotebookPen, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
 import { MiniViewer } from '@/core/render/mini-viewer';
 import type { ExhibitHotspot, ExhibitParam } from '@/core/render/exhibit';
-import { mediaViewAtom } from '@/core/state/atoms';
+import { mediaViewAtom, navModeAtom } from '@/core/state/atoms';
+import { viewportTarget } from '../viewport';
 import { EXHIBITS } from '@/modules/exhibits';
 import { structureForNode } from '@/modules/catalog';
 import { newId } from '../notes/useNotes';
@@ -24,12 +25,18 @@ export function MediaViewer() {
   const [params, setParams] = useState<ExhibitParam[]>([]);
   const [hotspot, setHotspot] = useState<ExhibitHotspot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [values, setValues] = useState<Record<string, number>>({});
+  const navMode = useAtomValue(navModeAtom);
+  useEffect(() => viewerRef.current?.setNavMode(navMode), [navMode, view]);
 
   useEffect(() => {
     if (!view || !hostRef.current) return;
     const viewer = new MiniViewer(hostRef.current);
     viewerRef.current = viewer;
     viewer.onSelect = setHotspot;
+    viewer.onParamChange = (id, v) => setValues((s) => ({ ...s, [id]: v }));
+    viewportTarget.current = viewer;
     setHotspot(null);
     setError(null);
     if (view.kind === 'exhibit') {
@@ -38,9 +45,12 @@ export function MediaViewer() {
         const ex = factory();
         viewer.show(ex);
         setParams(ex.params ?? []);
+        setValues(Object.fromEntries((ex.params ?? []).map((p) => [p.id, p.value])));
+        setNotes(ex.notes ?? []);
       } else setError(`Unknown exhibit "${view.exhibitId}"`);
     } else {
       setParams([]);
+      setNotes([]);
       viewer.showModel(view.url).catch((e: unknown) => setError(`Could not load model: ${String(e)}`));
     }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setView(null);
@@ -49,6 +59,7 @@ export function MediaViewer() {
       window.removeEventListener('keydown', onKey);
       viewer.dispose();
       viewerRef.current = null;
+      if (viewportTarget.current === viewer) viewportTarget.current = null;
     };
   }, [view, setView]);
 
@@ -56,7 +67,7 @@ export function MediaViewer() {
   const structure = hotspot ? structureForNode(hotspot.id) : undefined;
 
   return (
-    <div className="absolute bottom-3 left-[21.5rem] right-[25.5rem] top-16 z-20 flex min-w-[520px] flex-col overflow-hidden rounded-xl border bg-card/95 shadow-2xl backdrop-blur-md">
+    <div className="absolute bottom-3 left-[var(--left-inset)] right-[var(--right-inset)] top-16 z-20 flex min-w-[520px] flex-col overflow-hidden rounded-xl border bg-card/95 shadow-2xl backdrop-blur-md">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <Box className="size-4 text-primary" />
         <div className="min-w-0 flex-1">
@@ -87,14 +98,29 @@ export function MediaViewer() {
         <div className="scene-backdrop relative min-w-0 flex-1">
           <div ref={hostRef} className="absolute inset-0 isolate" />
           {error && <p className="absolute inset-0 grid place-items-center text-xs text-destructive">{error}</p>}
-          <p className="pointer-events-none absolute bottom-2 left-3 text-[10px] text-muted-foreground">Drag to rotate · scroll to zoom · click a part</p>
+          <p className="pointer-events-none absolute bottom-2 left-3 text-[10px] text-muted-foreground">Drag the stack up/down to separate · drag elsewhere to rotate · click a part</p>
         </div>
         <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-l p-3 text-xs leading-relaxed">
           {view.kind === 'exhibit' && view.caption && <p className="text-muted-foreground">{view.caption}</p>}
           {params.map((p) => (
-            <ParamSlider key={p.id} param={p} onChange={(v) => viewerRef.current?.setParam(p.id, v)} />
+            <ParamSlider
+              key={p.id}
+              param={p}
+              value={values[p.id] ?? p.value}
+              onChange={(v) => {
+                setValues((s) => ({ ...s, [p.id]: v }));
+                viewerRef.current?.setParam(p.id, v);
+              }}
+            />
           ))}
           {!hotspot && <p className="text-muted-foreground">Click a part or its label to see notes.</p>}
+          {!hotspot &&
+            notes.map((n) => (
+              <div key={n} className="flex gap-1.5 rounded-lg border border-dashed border-emerald-500/50 bg-emerald-500/5 p-2 text-[11px]">
+                <Asterisk className="mt-0.5 size-3.5 shrink-0 text-rose-500" />
+                <span>{n}</span>
+              </div>
+            ))}
           {hotspot && (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
@@ -132,8 +158,7 @@ export function MediaViewer() {
   );
 }
 
-function ParamSlider({ param, onChange }: { param: ExhibitParam; onChange: (v: number) => void }) {
-  const [v, setV] = useState(param.value);
+function ParamSlider({ param, value: v, onChange }: { param: ExhibitParam; value: number; onChange: (v: number) => void }) {
   return (
     <div className="rounded-lg border bg-background/40 p-2">
       <div className="mb-1.5 flex justify-between">
@@ -145,10 +170,7 @@ function ParamSlider({ param, onChange }: { param: ExhibitParam; onChange: (v: n
         max={param.max}
         step={param.step}
         value={[v]}
-        onValueChange={([x]) => {
-          setV(x!);
-          onChange(x!);
-        }}
+        onValueChange={([x]) => onChange(x!)}
       />
       {param.hint && <p className="mt-1.5 text-[11px] text-muted-foreground">{param.hint}</p>}
     </div>

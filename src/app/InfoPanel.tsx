@@ -32,7 +32,9 @@ export function StudyView() {
       <div className="p-3 text-xs text-muted-foreground">
         <p className="font-medium text-foreground">Explore</p>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
-          <li>Drag to rotate · scroll to zoom · right-drag to pan</li>
+          <li>Bottom toolbar: Orbit (R) · Pan (H, or hold Space) · Zoom (Z) · Fit (F)</li>
+          <li>Trackpad: pinch = zoom · Shift/⌘ + two-finger swipe = pan · Option + swipe = orbit</li>
+          <li>Touch: one finger = current tool · two fingers = pinch/pan · double-tap = zoom to part</li>
           <li>Click a structure or hotspot to select it; double-click to zoom</li>
           <li>Isolate toggles: click again to restore the previous view</li>
           <li>Open “My notes” to write your own notes and link them to structures</li>

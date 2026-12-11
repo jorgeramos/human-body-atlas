@@ -26,7 +26,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { createStore } from 'jotai';
-import { hiddenAtom, hoveredAtom, labelsAtom, selectedAtom, themeAtom, type Theme } from '../state/atoms';
+import { hiddenAtom, hoveredAtom, labelsAtom, navModeAtom, selectedAtom, themeAtom, type Theme } from '../state/atoms';
+import { applyNavMode, attachTrackpadGestures } from './nav';
 import { isolateVisibility, type TreeNode } from '../model/tree';
 import { easeInOutCubic } from '../model/easing';
 import { ghost } from './materials';
@@ -118,6 +119,7 @@ export class Engine {
     this.controls.target.set(0, 0.05, 0);
 
     const el = this.renderer.domElement;
+    el.style.touchAction = 'none';
     el.addEventListener('pointermove', this.onMove);
     el.addEventListener('pointerdown', (e) => this.downAt.set(e.clientX, e.clientY));
     el.addEventListener('pointerup', this.onUp);
@@ -146,6 +148,9 @@ export class Engine {
       el.style.cursor = id ? 'pointer' : '';
     });
     sub(labelsAtom, () => this.applyLabels());
+    sub(navModeAtom, () => applyNavMode(this.controls, this.store.get(navModeAtom)));
+    applyNavMode(this.controls, this.store.get(navModeAtom));
+    this.unsubs.push(attachTrackpadGestures(el, this.camera, this.controls));
     sub(themeAtom, () => this.applyTheme(this.store.get(themeAtom)));
     this.applyTheme(this.store.get(themeAtom));
     this.loop();
@@ -336,6 +341,12 @@ export class Engine {
     this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: [position, target], t: 0, dur };
   }
 
+  /** Dolly towards (factor < 1) or away from (factor > 1) the orbit target. */
+  zoomBy(factor: number): void {
+    const t = this.controls.target.clone();
+    this.flyTo(this.camera.position.clone().sub(t).multiplyScalar(factor).add(t), t, 0.35);
+  }
+
   resetView(): void {
     this.flyTo(new Vector3(0, 0.15, 3.1), new Vector3(0, 0.05, 0));
   }
@@ -517,9 +528,16 @@ export class Engine {
     this.hover(id);
   };
 
+  private lastTap = { t: 0, id: null as string | null };
+
   private onUp = (e: PointerEvent) => {
-    if (this.downAt.distanceTo(new Vector2(e.clientX, e.clientY)) > 4) return; // was a drag
-    this.select(this.pick(e.clientX, e.clientY));
+    if (this.downAt.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) return; // was a drag
+    const id = this.pick(e.clientX, e.clientY);
+    this.select(id);
+    // Double-tap (touch) → zoom to the tapped structure (mouse uses dblclick).
+    const now = performance.now();
+    if (e.pointerType !== 'mouse' && id && this.lastTap.id === id && now - this.lastTap.t < 350) this.focus(id);
+    this.lastTap = { t: now, id };
   };
 
   private resize = () => {

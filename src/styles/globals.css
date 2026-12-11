@@ -176,3 +176,27 @@ html, body, #root { height: 100%; overflow: hidden; }
 .hotspot.is-selected .tag { border-color: var(--hs-color); }
 .hotspots-compact .hotspot .tag { display: none; }
 .hotspots-compact .hotspot:hover .tag, .hotspots-compact .hotspot.is-selected .tag { display: block; }
+
+/* Exhibit callouts: numbered label on the left, leader line to a dot on the part */
+.hotspot.callout {
+  display: flex;
+  align-items: center;
+  margin-right: -5px;
+}
+.callout-text {
+  display: flex; flex-direction: column; align-items: flex-end; text-align: right;
+  max-width: 190px;
+  padding: 4px 8px; border-radius: 8px;
+  background: color-mix(in oklch, var(--popover) 80%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(6px);
+  color: var(--popover-foreground);
+}
+.callout-title { display: flex; align-items: center; gap: 6px; font: 600 12px/1.2 var(--font-sans); }
+.callout-num {
+  display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 9999px;
+  border: 1.5px solid var(--hs-color); font-size: 10px; font-weight: 700;
+}
+.callout-desc { font: 400 10.5px/1.25 var(--font-sans); opacity: .75; margin-top: 1px; }
+.callout-line { width: 46px; height: 0; border-top: 1.5px solid color-mix(in oklch, var(--foreground) 55%, transparent); }
+.hotspot.callout.is-selected .callout-text { border-color: var(--hs-color); box-shadow: 0 0 0 1px var(--hs-color); }

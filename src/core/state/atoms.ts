@@ -26,6 +26,12 @@ export const hoveredAtom = atom<string | null>(null);
 export const heartRateAtom = atomWithStorage<number>('hb.cycle.hr', 75, undefined, opts);
 export const cycleSpeedAtom = atomWithStorage<number>('hb.cycle.speed', 0.5, undefined, opts);
 
+// ── Navigation & layout
+export type NavMode = 'orbit' | 'pan' | 'zoom';
+export const navModeAtom = atomWithStorage<NavMode>('hb.nav.mode', 'orbit', undefined, opts);
+export const leftPanelOpenAtom = atomWithStorage<boolean>('hb.panel.left', true, undefined, opts);
+export const rightPanelOpenAtom = atomWithStorage<boolean>('hb.panel.right', true, undefined, opts);
+
 // ── Media viewer (reference media, exhibits, note attachments)
 export type MediaView =
   | { kind: 'exhibit'; exhibitId: string; title: string; caption?: string }

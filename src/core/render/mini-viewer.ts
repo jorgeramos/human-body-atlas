@@ -20,6 +20,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Exhibit, ExhibitHotspot } from './exhibit';
+import { applyNavMode, attachTrackpadGestures, type NavMode } from './nav';
 
 /**
  * Standalone viewer for media: interactive exhibits and user 3D models.
@@ -39,32 +40,67 @@ export class MiniViewer {
   private last = performance.now();
   private down = new Vector2();
   private ro: ResizeObserver;
+  private detachGestures: () => void;
   selected: string | null = null;
   onSelect: (hotspot: ExhibitHotspot | null) => void = () => {};
+  /** Called when a param changes through direct manipulation (drag on the model). */
+  onParamChange: (id: string, value: number) => void = () => {};
+  private params = new Map<string, number>();
+  private drag: { startY: number; startValue: number; moved: boolean } | null = null;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.78;
     host.appendChild(this.renderer.domElement);
     Object.assign(this.labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
     host.appendChild(this.labels.domElement);
     this.scene.environment = new PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-    const key = new DirectionalLight(0xffffff, 1.5);
+    this.scene.environmentIntensity = 0.45;
+    const key = new DirectionalLight(0xffffff, 1.1);
     key.position.set(1, 2, 2);
     const rim = new DirectionalLight(0x9fc3ff, 0.9);
     rim.position.set(-2, 1, -2);
-    this.scene.add(new HemisphereLight(0xdfe9ff, 0x1a2140, 0.6), key, rim);
+    this.scene.add(new HemisphereLight(0xdfe9ff, 0x1a2140, 0.35), key, rim);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    this.detachGestures = attachTrackpadGestures(this.renderer.domElement, this.camera, this.controls);
     const el = this.renderer.domElement;
-    el.addEventListener('pointerdown', (e) => this.down.set(e.clientX, e.clientY));
+    el.style.touchAction = 'none';
+    // Capture phase: runs before OrbitControls so a drag on the model can adjust a param instead of orbiting.
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        this.down.set(e.clientX, e.clientY);
+        const dp = this.exhibit?.dragParam;
+        if (!dp || e.button !== 0 || !this.pick(e.clientX, e.clientY)) return;
+        e.stopImmediatePropagation();
+        this.drag = { startY: e.clientY, startValue: this.params.get(dp.id) ?? 0, moved: false };
+        el.setPointerCapture(e.pointerId);
+      },
+      { capture: true },
+    );
+    el.addEventListener('pointermove', (e) => {
+      const dp = this.exhibit?.dragParam;
+      if (!this.drag || !dp) return;
+      const p = this.exhibit!.params?.find((x) => x.id === dp.id);
+      if (!p) return;
+      const dy = this.drag.startY - e.clientY;
+      if (Math.abs(dy) > 3) this.drag.moved = true;
+      const v = Math.min(p.max, Math.max(p.min, this.drag.startValue + (dy / dp.pixelsPerRange) * (p.max - p.min)));
+      this.setParam(dp.id, v);
+      this.onParamChange(dp.id, v);
+    });
     el.addEventListener('pointerup', (e) => {
-      if (this.down.distanceTo(new Vector2(e.clientX, e.clientY)) > 4) return;
+      const dragged = this.drag?.moved;
+      this.drag = null;
+      if (dragged || this.down.distanceTo(new Vector2(e.clientX, e.clientY)) > 4) return;
       this.select(this.pick(e.clientX, e.clientY)?.id ?? null);
     });
     el.addEventListener('pointermove', (e) => {
-      el.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : '';
+      if (this.drag) return;
+      el.style.cursor = this.pick(e.clientX, e.clientY) ? (this.exhibit?.dragParam ? 'ns-resize' : 'pointer') : '';
     });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -82,21 +118,34 @@ export class MiniViewer {
         if (o instanceof Mesh) this.owner.set(o, h);
       });
       const div = document.createElement('div');
-      div.className = 'hotspot flex items-center gap-1.5';
+      const callout = h.index != null;
+      div.className = callout ? 'hotspot callout' : 'hotspot flex items-center gap-1.5';
       div.style.setProperty('--hs-color', h.color ?? '#fff');
-      div.innerHTML = `<span class="dot"></span><span class="tag"></span>`;
-      div.querySelector('.tag')!.textContent = h.name;
+      if (callout) {
+        div.innerHTML = `<span class="callout-text"><span class="callout-title"><b class="callout-num"></b><span class="callout-name"></span></span><span class="callout-desc"></span></span><span class="callout-line"></span><span class="dot"></span>`;
+        div.querySelector('.callout-num')!.textContent = String(h.index);
+        div.querySelector('.callout-name')!.textContent = h.name;
+        div.querySelector('.callout-desc')!.textContent = h.description ?? '';
+      } else {
+        div.innerHTML = `<span class="dot"></span><span class="tag"></span>`;
+        div.querySelector('.tag')!.textContent = h.name;
+      }
       div.addEventListener('click', (e) => {
         e.stopPropagation();
         this.select(h.id);
       });
       const label = new CSS2DObject(div);
-      const box = new Box3().setFromObject(h.object);
-      const front = box.getCenter(new Vector3()).setZ(box.max.z);
+      // Callouts hang to the LEFT of their anchor (dot at the right end).
+      if (callout) label.center.set(1, 0.5);
       h.object.add(label);
-      label.position.copy(h.object.worldToLocal(front));
+      if (h.anchor) label.position.set(...h.anchor);
+      else {
+        const box = new Box3().setFromObject(h.object);
+        label.position.copy(h.object.worldToLocal(box.getCenter(new Vector3()).setZ(box.max.z)));
+      }
       this.labelEls.set(h.id, div);
     }
+    this.params = new Map((exhibit.params ?? []).map((p) => [p.id, p.value]));
     this.camera.position.set(...exhibit.view.position);
     this.controls.target.set(...exhibit.view.target);
     this.controls.update();
@@ -118,7 +167,23 @@ export class MiniViewer {
   }
 
   setParam(id: string, value: number): void {
+    this.params.set(id, value);
     this.exhibit?.setParam?.(id, value);
+  }
+
+  setNavMode(mode: NavMode): void {
+    applyNavMode(this.controls, mode);
+  }
+
+  zoomBy(factor: number): void {
+    const t = this.controls.target;
+    this.camera.position.sub(t).multiplyScalar(factor).add(t);
+  }
+
+  fit(): void {
+    if (!this.exhibit) return;
+    this.camera.position.set(...this.exhibit.view.position);
+    this.controls.target.set(...this.exhibit.view.target);
   }
 
   select(id: string | null): void {
@@ -134,6 +199,7 @@ export class MiniViewer {
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
+    this.detachGestures();
     this.clear();
     this.renderer.dispose();
     this.host.innerHTML = '';

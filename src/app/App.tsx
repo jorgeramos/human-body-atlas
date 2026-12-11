@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Provider, useAtomValue } from 'jotai';
-import { cyclePanelOpenAtom } from '@/core/state/atoms';
+import { Provider, useAtom, useAtomValue } from 'jotai';
+import { useSelector } from '@xstate/react';
+import { BookOpen, PanelLeftOpen, PanelRightOpen } from 'lucide-react';
+import { cyclePanelOpenAtom, leftPanelOpenAtom, rightPanelOpenAtom } from '@/core/state/atoms';
+import { NavToolbar } from './NavToolbar';
 import { CyclePanel } from './CyclePanel';
 import { MediaViewer } from './media/MediaViewer';
 import { Engine } from '@/core/render/engine';
@@ -8,7 +11,7 @@ import { appStore, themeAtom } from '@/core/state/atoms';
 import { MODELS } from '@/modules/models';
 import { CardioRuntime } from '@/modules/cardiovascular/render/runtime';
 import { CardioContext, EngineContext } from './useEngine';
-import { MachinesProvider } from './machines';
+import { MachinesProvider, useMachines } from './machines';
 import { ComponentBrowser } from './ComponentBrowser';
 import { RightPanel } from './RightPanel';
 import { Toolbar } from './Toolbar';
@@ -51,7 +54,7 @@ export function App() {
   return (
     <Provider store={appStore}>
       <ThemeSync />
-      <div className="relative h-full w-full">
+      <Layout>
         <div className="scene-backdrop absolute inset-0" />
         <div ref={hostRef} className="absolute inset-0 isolate" />
         {!ready && (
@@ -63,16 +66,16 @@ export function App() {
           <EngineContext.Provider value={ready.engine}>
             <CardioContext.Provider value={ready.cardio}>
               <MachinesProvider>
-                <ComponentBrowser />
+                <Panels />
                 <Toolbar />
-                <RightPanel />
+                <NavToolbar />
                 <CycleDock />
                 <MediaViewer />
               </MachinesProvider>
             </CardioContext.Provider>
           </EngineContext.Provider>
         )}
-      </div>
+      </Layout>
     </Provider>
   );
 }
@@ -80,4 +83,48 @@ export function App() {
 function CycleDock() {
   const open = useAtomValue(cyclePanelOpenAtom);
   return open ? <CyclePanel /> : null;
+}
+
+/** Root layout; exposes panel insets as CSS variables so floating UI can avoid open panels. */
+function Layout({ children }: { children: React.ReactNode }) {
+  const left = useAtomValue(leftPanelOpenAtom);
+  const right = useAtomValue(rightPanelOpenAtom);
+  return (
+    <div
+      className="relative h-full w-full"
+      style={{ '--left-inset': left ? '21.5rem' : '0.75rem', '--right-inset': right ? '25.5rem' : '0.75rem' } as React.CSSProperties}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Panels() {
+  const [left, setLeft] = useAtom(leftPanelOpenAtom);
+  const [right, setRight] = useAtom(rightPanelOpenAtom);
+  const { noteEditor } = useMachines();
+  const editing = useSelector(noteEditor, (s) => !s.matches('closed'));
+  // Opening the note editor (e.g. "Add to my notes") must reveal the right panel.
+  useEffect(() => {
+    if (editing) setRight(true);
+  }, [editing, setRight]);
+  const edgeBtn = 'absolute top-3 z-30 flex h-10 items-center gap-1.5 rounded-xl border bg-card/90 px-3 text-xs font-medium shadow-lg backdrop-blur-md hover:bg-accent/60';
+  return (
+    <>
+      {left ? (
+        <ComponentBrowser />
+      ) : (
+        <button className={`${edgeBtn} left-3`} onClick={() => setLeft(true)} aria-label="Open browser" title="Open browser">
+          <PanelLeftOpen className="size-4" /> Browser
+        </button>
+      )}
+      {right ? (
+        <RightPanel />
+      ) : (
+        <button className={`${edgeBtn} right-3`} onClick={() => setRight(true)} aria-label="Open study guide & notes" title="Open study guide & notes">
+          <BookOpen className="size-4" /> Study & notes <PanelRightOpen className="size-4" />
+        </button>
+      )}
+    </>
+  );
 }

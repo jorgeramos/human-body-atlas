@@ -51,7 +51,7 @@ export function CyclePanel() {
 
   const phase = PHASES[phaseIndex]!;
   return (
-    <div className="absolute bottom-3 left-[21.5rem] right-[25.5rem] flex h-[232px] min-w-[520px] flex-col gap-2 overflow-hidden rounded-xl border bg-card/85 p-3 shadow-xl backdrop-blur-md">
+    <div className="absolute bottom-3 left-[var(--left-inset)] right-[var(--right-inset)] flex h-[232px] min-w-[520px] flex-col gap-2 overflow-hidden rounded-xl border bg-card/85 p-3 shadow-xl backdrop-blur-md">
       <div className="flex h-9 shrink-0 items-center gap-2">
         <Button size="icon" variant="ghost" className="size-7" onClick={() => playback.send({ type: 'STEP', direction: -1 })} aria-label="Previous phase">
           <ChevronLeft className="size-4" />

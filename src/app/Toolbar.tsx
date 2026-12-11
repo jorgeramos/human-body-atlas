@@ -23,7 +23,7 @@ export function Toolbar() {
   };
 
   return (
-    <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-card/85 p-1 shadow-lg backdrop-blur-md">
+    <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-card/85 p-1 shadow-lg backdrop-blur-md">
       <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => go('body')}>
         <PersonStanding className="size-4" /> Full body
       </Button>

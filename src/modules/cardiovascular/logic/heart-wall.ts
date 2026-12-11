@@ -9,26 +9,28 @@ export interface WallLayerSpec {
   /** Procedural node id. */
   id: string;
   name: string;
-  /** Band thickness in scene units (m) inside the magnified inset. */
+  /** One-line callout shown next to the layer in the exhibit. */
+  description?: string;
+  /** Sheet thickness in scene units (m) inside the magnified exhibit. */
   thickness: number;
   color: string;
   opacity?: number;
 }
 
-/** Ordered from inside (blood side) to outside. */
+/** Ordered from inside (blood side) to outside — the exhibit stacks them bottom → top. */
 export const WALL_LAYERS: readonly WallLayerSpec[] = [
-  { id: 'cv.proc.wall-endocardium', name: 'Endocardium', thickness: 0.0022, color: '#6fd0e6' },
-  { id: 'cv.proc.wall-myocardium', name: 'Myocardium', thickness: 0.018, color: '#b8423f' },
-  { id: 'cv.proc.wall-epicardium', name: 'Epicardium (with fat)', thickness: 0.0045, color: '#f2cf5b' },
-  { id: 'cv.proc.wall-cavity', name: 'Pericardial cavity (fluid)', thickness: 0.0025, color: '#bfe3ff', opacity: 0.35 },
-  { id: 'cv.proc.wall-parietal', name: 'Parietal serous pericardium', thickness: 0.0012, color: '#e9d7e6' },
-  { id: 'cv.proc.wall-fibrous', name: 'Fibrous pericardium', thickness: 0.003, color: '#f4f1ea' },
+  { id: 'cv.proc.wall-endocardium', name: 'Endocardium', description: 'Smooth endothelial lining of chambers & valves', thickness: 0.0035, color: '#d88a9e' },
+  { id: 'cv.proc.wall-myocardium', name: 'Myocardium', description: 'Thick cardiac muscle that does the pumping', thickness: 0.016, color: '#b8452f' },
+  { id: 'cv.proc.wall-epicardium', name: 'Epicardium', description: 'Visceral pericardium; carries the coronary vessels', thickness: 0.0042, color: '#c98bc6' },
+  { id: 'cv.proc.wall-cavity', name: 'Pericardial cavity', description: 'Thin film of serous fluid that lets the heart glide', thickness: 0.0036, color: '#9fc4ee', opacity: 0.72 },
+  { id: 'cv.proc.wall-parietal', name: 'Parietal pericardium', description: 'Serous lining of the pericardial sac', thickness: 0.0034, color: '#b39ad9' },
+  { id: 'cv.proc.wall-fibrous', name: 'Fibrous pericardium', description: 'Tough outer sac that anchors & protects', thickness: 0.0045, color: '#e9e5dc' },
 ];
 
-/** Inner radius of the wedge (curvature of the wall). */
+/** Base offset of the innermost layer (radius for curved sections, 0 for a flat stack). */
 export const WALL_INNER_RADIUS = 0.06;
 /** Radial gap added between consecutive layers at explode = 1. */
-export const WALL_EXPLODE_GAP = 0.007;
+export const WALL_EXPLODE_GAP = 0.016;
 
 export interface WallBand extends WallLayerSpec {
   inner: number;

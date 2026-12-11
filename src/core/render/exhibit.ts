@@ -21,6 +21,12 @@ export interface ExhibitHotspot {
   name: string;
   color?: string;
   object: Object3D;
+  /** Short callout text shown under the name. */
+  description?: string;
+  /** Callout number (①, ②…). */
+  index?: number;
+  /** Local point on `object` where the callout's leader line attaches (default: front centre). */
+  anchor?: Vec3;
 }
 
 export interface Exhibit {
@@ -30,6 +36,10 @@ export interface Exhibit {
   view: { position: Vec3; target: Vec3 };
   params?: ExhibitParam[];
   setParam?(id: string, value: number): void;
+  /** Dragging vertically over any hotspot adjusts this param (pixels per full range). */
+  dragParam?: { id: string; pixelsPerRange: number };
+  /** Short notes / quick facts shown in the viewer side panel. */
+  notes?: string[];
   update?(dt: number): void;
   dispose?(): void;
 }

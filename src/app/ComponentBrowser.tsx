@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { useSelector } from '@xstate/react';
-import { ChevronRight, Eye, EyeOff, Focus, ScanSearch, Search } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, Focus, PanelLeftClose, ScanSearch, Search } from 'lucide-react';
 import { matchesQuery, type TreeNode } from '@/core/model/tree';
-import { hiddenAtom, hoveredAtom, selectedAtom } from '@/core/state/atoms';
+import { hiddenAtom, hoveredAtom, leftPanelOpenAtom, selectedAtom } from '@/core/state/atoms';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
@@ -16,15 +16,21 @@ export function ComponentBrowser() {
   const engine = useEngine();
   const { isolate } = useMachines();
   const [query, setQuery] = useState('');
+  const setLeftOpen = useSetAtom(leftPanelOpenAtom);
   const q = query.trim().toLowerCase();
   const roots = useMemo(() => (q ? engine.tree.filter((n) => matchesQuery(n, q)) : engine.tree), [engine, q]);
 
   return (
     <aside className="absolute left-3 top-3 bottom-3 flex w-80 flex-col rounded-xl border bg-card/85 text-card-foreground shadow-xl backdrop-blur-md">
       <div className="space-y-2 border-b p-3">
-        <div>
-          <h1 className="text-sm font-semibold tracking-tight">Human Body Atlas</h1>
-          <p className="text-xs text-muted-foreground">Cardiovascular system · study mode</p>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-sm font-semibold tracking-tight">Human Body Atlas</h1>
+            <p className="text-xs text-muted-foreground">Cardiovascular system · study mode</p>
+          </div>
+          <Button size="icon" variant="ghost" className="size-8" onClick={() => setLeftOpen(false)} aria-label="Collapse browser" title="Collapse browser">
+            <PanelLeftClose className="size-4" />
+          </Button>
         </div>
         <div className="relative">
           <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
