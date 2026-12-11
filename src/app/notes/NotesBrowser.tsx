@@ -28,9 +28,11 @@ const dayLabel = (day: string) =>
 /** Personal notes: search and filter by text, date, topic, module, label, source, linked feature. */
 import { useNoteEditor } from './noteEditorContext';
 import { noteModule, useOpenInModule } from './useOpenInModule';
+import { navigate } from '@/hub/router';
 
 export function NotesBrowser() {
   const noteEditor = useNoteEditor();
+  const { inModule } = useOpenInModule();
   const notes = useAllNotes();
   const [f, setF] = useAtom(notesFilterAtom);
   const selected = useAtomValue(selectedAtom);
@@ -75,6 +77,18 @@ export function NotesBrowser() {
             <Plus className="size-3.5" /> New
           </Button>
         </div>
+        {inModule && (
+          <button
+            onClick={() => navigate('/notes')}
+            className="flex w-full items-center justify-between rounded-md border border-dashed px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            title="Open the global My notes page (all subjects & modules)"
+          >
+            <span>Browse all my notes across subjects & modules</span>
+            <span className="flex items-center gap-0.5 font-medium text-primary">
+              All notes <ArrowUpRight className="size-3" />
+            </span>
+          </button>
+        )}
         <Select value={f.module || ANY} onValueChange={(v) => setF({ ...f, module: v === ANY ? '' : v })}>
           <SelectTrigger size="sm" className="h-7 w-full text-xs">
             <SelectValue placeholder="Module" />
