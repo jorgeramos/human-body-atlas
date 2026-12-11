@@ -6,14 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dateRange, facets, filterNotes, groupByDay, SOURCE_KINDS, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
-import { notesFilterAtom, notesLastExportAtom, selectedAtom } from '@/core/state/atoms';
-import { backupStatus } from '@/core/model/notes';
-import { useStoragePersistence } from './useStoragePersistence';
-import { exportNotes, importNotes } from '@/core/storage/notes-db';
+import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
+import type { backupStatus } from '@/core/model/notes';
+import { useBackup } from './useBackup';
 import { cn } from '@/lib/utils';
 import { useEngine } from '../useEngine';
 import { useMachines } from '../machines';
-import { notesRepo, useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
+import { useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
 
 const DATES: { id: DatePreset; label: string }[] = [
   { id: 'all', label: 'Any time' },
@@ -36,8 +35,7 @@ export function NotesBrowser() {
   const expand = useFeatureExpander();
   const featureName = useFeatureName();
   const importRef = useRef<HTMLInputElement>(null);
-  const [lastExport, setLastExport] = useAtom(notesLastExportAtom);
-  const persisted = useStoragePersistence((notes ?? []).length > 0);
+  const { lastExport, persisted, status, exportNow: download, importFile } = useBackup();
 
   const all = notes ?? [];
   const fac = useMemo(() => facets(all), [all]);
@@ -60,17 +58,6 @@ export function NotesBrowser() {
   );
   const groups = groupByDay(filtered);
   const active = !!(f.text || f.subject || f.tags.length || f.feature || f.sourceKind || f.date !== 'all' || f.hasMedia);
-
-  const download = async () => {
-    const bundle = await exportNotes(notesRepo);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `study-hub-notes-${bundle.exportedAt.slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setLastExport(bundle.exportedAt);
-  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -177,7 +164,7 @@ export function NotesBrowser() {
           </div>
         ))}
       </div>
-      <BackupBanner status={backupStatus(all, lastExport, new Date())} lastExport={lastExport} persisted={persisted} onExport={download} />
+      <BackupBanner status={status} lastExport={lastExport} persisted={persisted} onExport={download} />
       <div className="flex items-center gap-1.5 border-t p-2 text-[11px] text-muted-foreground">
         <span className="flex-1">
           {filtered.length} of {all.length} notes · stored on this device{persisted ? ' (protected)' : ''}
@@ -195,7 +182,7 @@ export function NotesBrowser() {
           hidden
           onChange={async (e) => {
             const file = e.target.files?.[0];
-            if (file) await importNotes(notesRepo, await file.text());
+            if (file) await importFile(file);
             e.target.value = '';
           }}
         />

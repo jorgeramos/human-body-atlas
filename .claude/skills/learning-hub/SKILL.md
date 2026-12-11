@@ -43,7 +43,10 @@ be separate modules (or profile/level-limited content inside an app), not one mo
 
 ## Conventions
 - Pure model code (`model/`, `content/`, `logic/`) has 100% test coverage; UI is verified in the browser.
-- Personal data (notes) stays on-device unless/until a backend with auth is added.
+- Personal data (notes) stays on-device unless/until a backend with auth is added. Backup must stay a
+  one-click action: the global `BackupMenu` (`src/app/notes/BackupMenu.tsx`, shared `useBackup` hook)
+  appears in the landing header and every app toolbar — new apps must include it. Keep the export
+  format compatible (see `docs/NOTES-SYNC.md`).
 - Static hosting on GitHub Pages: hash routes only, `BASE_PATH` set by the deploy workflow, strict CSP
   in `index.html` (update it if an app needs a new source — never loosen `script-src` beyond 'self').
 - Conventional commits, no AI attribution trailers. Definition of done: typecheck, coverage, browser

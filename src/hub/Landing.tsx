@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { allTags, filterModules, moduleLevelsLabel, MODULES, sortModules, SUBJECTS, toggleFavorite, type LearningModule } from './model/catalog';
 import { BANDS, LEVELS } from './model/levels';
 import { navigate } from './router';
+import { BackupMenu } from '@/app/notes/BackupMenu';
 import { HUB_NAME, hubFavoritesAtom, hubFavoritesOnlyAtom, hubLevelAtom, hubSortAtom, hubStatusAtom, hubSubjectAtom, hubTagAtom, hubViewAtom } from './state';
 
 const TAGS = allTags(MODULES);
@@ -59,6 +60,7 @@ export function Landing() {
         <GraduationCap className="size-6 text-primary" />
         <span className="text-lg font-semibold tracking-tight">{HUB_NAME}</span>
         <div className="flex-1" />
+        <BackupMenu />
         <Button size="icon" variant="ghost" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
           {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>

@@ -6,6 +6,7 @@ import { bodyProfileAtom, cyclePanelOpenAtom, labelsAtom, themeAtom } from '@/co
 import { BODY_PROFILES } from '@/core/model/profiles';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useEngine } from './useEngine';
+import { BackupMenu } from './notes/BackupMenu';
 import { useMachines } from './machines';
 
 export function Toolbar() {
@@ -47,6 +48,7 @@ export function Toolbar() {
       <Button size="sm" variant={cycleOpen ? 'secondary' : 'ghost'} className="h-8 text-xs" onClick={() => setCycleOpen(!cycleOpen)}>
         <Activity className="size-4" /> Cardiac cycle
       </Button>
+      <BackupMenu compact />
       <Button size="icon" variant="ghost" className="size-8" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
         {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
       </Button>
