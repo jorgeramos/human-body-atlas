@@ -5,6 +5,7 @@ import '@/styles/globals.css';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { appStore, themeAtom } from '@/core/state/atoms';
 import { Landing } from '@/hub/Landing';
+import { ImportResultDialog } from '@/app/notes/ImportResultDialog';
 import { HUB_NAME } from '@/hub/state';
 import { useHashRoute } from '@/hub/router';
 import { MODULES, resolveRoute } from '@/hub/model/catalog';
@@ -38,6 +39,7 @@ function Root() {
   return (
     <>
       <ThemeSync />
+      <ImportResultDialog />
       {App ? (
         <Suspense fallback={<div className="scene-backdrop grid h-full place-items-center text-sm text-muted-foreground">Loading…</div>}>
           <App />

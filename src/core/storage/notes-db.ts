@@ -1,5 +1,5 @@
 import Dexie, { liveQuery, type Table } from 'dexie';
-import { canonicalFeatureIds, expiredTrash, makeBundle, moveToTrash, normalizeNote, orphanedMedia, parseBundle, planImport, restoreFromTrash, tombstone, type ContextInference, type Note, type NoteContext, type NotesBundle } from '../model/notes';
+import { canonicalFeatureIds, expiredTrash, makeBundle, moveToTrash, normalizeNote, orphanedMedia, parseBundle, planImport, restoreFromTrash, reviveNote, tombstone, type ContextInference, type Note, type NoteContext, type NotesBundle } from '../model/notes';
 
 /**
  * Personal notes database (IndexedDB via Dexie).
@@ -150,25 +150,48 @@ export async function exportNotes(repo: NotesRepository, now = new Date()): Prom
   return makeBundle(notes, media, now);
 }
 
-/** Merge a backup into the repository. Returns how many notes were written vs skipped (older/same). */
-export async function importNotes(
-  repo: NotesRepository,
-  raw: string,
-  infer?: ContextInference,
-  fallback?: NoteContext,
-): Promise<{ imported: number; skipped: number }> {
+export interface ImportSummary {
+  added: number;
+  updated: number;
+  upToDate: number;
+  /** Backup copies of notes deleted on this device after the backup (restorable with `restoreDeleted`). */
+  deletedHere: Note[];
+  /** Media from the backup (data URLs), needed to restore attachments of `deletedHere`. */
+  media: Record<string, string>;
+}
+
+/** Merge a backup into the repository (newest wins). Deleted-here notes are reported, not restored. */
+export async function importNotes(repo: NotesRepository, raw: string, infer?: ContextInference, fallback?: NoteContext): Promise<ImportSummary> {
   const bundle = parseBundle(raw, infer, fallback);
   // Newest edit wins: never overwrite a local note with an older copy from a backup.
-  const plan = planImport(await repo.list(), bundle.notes);
-  const wanted = new Set(plan.write.flatMap((n) => n.attachments.map((x) => x.mediaId).filter(Boolean)));
-  for (const [id, url] of Object.entries(bundle.media)) {
+  const local = await repo.list();
+  const plan = planImport(local, bundle.notes);
+  await writeWithMedia(repo, plan.write, bundle.media, local);
+  return {
+    added: plan.added,
+    updated: plan.write.length - plan.added,
+    upToDate: plan.skipped.length - plan.deletedHere.length,
+    deletedHere: plan.deletedHere,
+    media: bundle.media,
+  };
+}
+
+/** Explicitly restore backup copies of notes that were deleted on this device. */
+export async function restoreDeleted(repo: NotesRepository, notes: Note[], media: Record<string, string>): Promise<number> {
+  const now = new Date();
+  await writeWithMedia(repo, notes.map((n) => reviveNote(n, now)), media, await repo.list());
+  return notes.length;
+}
+
+async function writeWithMedia(repo: NotesRepository, notes: Note[], media: Record<string, string>, local: Note[]): Promise<void> {
+  const wanted = new Set(notes.flatMap((n) => n.attachments.map((x) => x.mediaId).filter(Boolean)));
+  for (const [id, url] of Object.entries(media)) {
     if (wanted.has(id)) await repo.putMedia(id, await (await fetch(url)).blob());
   }
-  const localById = new Map((await repo.list()).map((n) => [n.id, n]));
-  for (const n of plan.write) {
+  const localById = new Map(local.map((n) => [n.id, n]));
+  for (const n of notes) {
     // A replacement (or an imported deletion record) may drop files the local copy had.
     for (const m of orphanedMedia(localById.get(n.id), n)) await repo.removeMedia(m);
     await repo.save(n);
   }
-  return { imported: plan.write.length, skipped: plan.skipped.length };
 }

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
-import { useAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { backupStatus, facets, liveNotes } from '@/core/model/notes';
-import { notesLastExportAtom } from '@/core/state/atoms';
+import { importResultAtom, notesLastExportAtom } from '@/core/state/atoms';
 import { exportNotes, importNotes } from '@/core/storage/notes-db';
 import { DEFAULT_NOTE_CONTEXT, notesRepo, useAllNotes } from './useNotes';
 import { findModule, noteContext } from '@/hub/model/catalog';
@@ -64,7 +64,15 @@ export function useBackup() {
     }
   }, [setLastExport]);
 
-  const importFile = useCallback(async (file: File) => importNotes(notesRepo, await file.text(), noteContext, DEFAULT_NOTE_CONTEXT), []);
+  const setImportResult = useSetAtom(importResultAtom);
+  const importFile = useCallback(
+    async (file: File) => {
+      const summary = await importNotes(notesRepo, await file.text(), noteContext, DEFAULT_NOTE_CONTEXT);
+      setImportResult(summary);
+      return summary;
+    },
+    [setImportResult],
+  );
 
   /** Note counts per module (permanent ids resolved through aliases → current titles). */
   const byModule = useMemo(

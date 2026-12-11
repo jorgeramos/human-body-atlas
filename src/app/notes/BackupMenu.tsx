@@ -89,8 +89,8 @@ export function BackupMenu({ compact }: { compact?: boolean }) {
           e.target.value = '';
           if (!file) return;
           try {
-            const r = await importFile(file);
-            setMessage(`Imported ${r.imported} note${r.imported === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already up to date` : ''}.`);
+            await importFile(file); // the global ImportResultDialog shows the summary
+            setMessage(null);
           } catch (err) {
             setMessage(null);
             alert(err instanceof Error ? err.message : String(err));

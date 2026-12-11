@@ -355,7 +355,9 @@ describe('planImport', () => {
     const local = [mk('a', '2026-01-02'), mk('b', '2026-01-02')];
     const plan = planImport(local, [mk('a', '2026-01-01'), mk('b', '2026-01-03'), mk('c', '2026-01-01'), mk('a2', '2026-01-02')]);
     expect(plan.write.map((n) => n.id)).toEqual(['b', 'c', 'a2']);
+    expect(plan.added).toBe(2);
     expect(plan.skipped.map((n) => n.id)).toEqual(['a']);
+    expect(plan.deletedHere).toEqual([]);
     expect(planImport(local, [mk('a', '2026-01-02')]).skipped).toHaveLength(1);
   });
 });
@@ -438,5 +440,22 @@ describe('trash', () => {
     const a = moveToTrash({ ...base, id: 'a' }, NOW);
     const b = moveToTrash({ ...base, id: 'b' }, LATER);
     expect(trashedNotes([a, base, b, tombstone(base, LATER)]).map((n) => n.id)).toEqual(['b', 'a']);
+  });
+});
+
+import { reviveNote } from '../../../src/core/model/notes';
+
+describe('deleted here → restore anyway', () => {
+  it('classifies backup copies blocked by a newer local deletion, and revives them as newest', () => {
+    const n = createNote({ title: 'Keep me' }, NOW, () => 'n');
+    const localDeleted = tombstone(n, LATER);
+    const plan = planImport([localDeleted], [n, tombstone(n, NOW)]);
+    expect(plan.write).toEqual([]);
+    expect(plan.deletedHere).toEqual([n]); // the backup's deletion record isn't listed as restorable
+    const later = new Date(LATER.getTime() + 5000);
+    const revived = reviveNote({ ...moveToTrash(n, NOW) }, later);
+    expect(revived).toMatchObject({ title: 'Keep me', updatedAt: later.toISOString() });
+    expect('trashedAt' in revived || 'deletedAt' in revived).toBe(false);
+    expect(planImport([localDeleted], [revived]).write).toEqual([revived]);
   });
 });

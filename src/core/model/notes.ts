@@ -320,6 +320,10 @@ export interface ImportPlan {
   write: Note[];
   /** Notes skipped because the local copy is the same age or newer. */
   skipped: Note[];
+  /** Subset of `skipped`: deleted on this device after the backup copy was made (restorable on request). */
+  deletedHere: Note[];
+  /** How many of `write` are new on this device (the rest update existing notes). */
+  added: number;
 }
 
 /** Merge rule for imports/sync: a note is written only if it's new or strictly newer (`updatedAt`). */
@@ -327,12 +331,28 @@ export function planImport(local: readonly Note[], incoming: readonly Note[]): I
   const byId = new Map(local.map((n) => [n.id, n]));
   const write: Note[] = [];
   const skipped: Note[] = [];
+  const deletedHere: Note[] = [];
+  let added = 0;
   for (const n of incoming) {
     const existing = byId.get(n.id);
-    if (!existing || n.updatedAt > existing.updatedAt) write.push(n);
-    else skipped.push(n);
+    if (!existing || n.updatedAt > existing.updatedAt) {
+      write.push(n);
+      if (!existing) added++;
+    } else {
+      skipped.push(n);
+      if (existing.deletedAt && !n.deletedAt) deletedHere.push(n);
+    }
   }
-  return { write, skipped };
+  return { write, skipped, deletedHere, added };
+}
+
+/**
+ * Explicitly bring back notes from a backup that were deleted on this device: the backup copy
+ * becomes the newest version (so the restore wins everywhere), out of Trash.
+ */
+export function reviveNote(n: Note, now: Date): Note {
+  const { deletedAt: _d, trashedAt: _t, ...rest } = n;
+  return { ...rest, updatedAt: now.toISOString() };
 }
 
 export type SelectAllState = 'none' | 'some' | 'all';

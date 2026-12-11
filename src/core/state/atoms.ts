@@ -57,6 +57,9 @@ export const pendingFocusAtom = atom<string | null>(null);
 export const notesViewAtom = atom<'notes' | 'trash'>('notes');
 export const notesUndoAtom = atom<{ ids: string[]; at: number } | null>(null);
 
+// ── Last import summary (shown in a global dialog wherever the import was started)
+export const importResultAtom = atom<import('../storage/notes-db').ImportSummary | null>(null);
+
 // ── Personal notes: last successful export (ISO), for backup reminders
 export const notesLastExportAtom = atomWithStorage<string | null>('hb.notes.lastExport', null, undefined, opts);
 
