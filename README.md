@@ -1,8 +1,10 @@
-# Human Body Atlas
+# Study Hub
 
-An interactive 3D study guide of the human body, built for medical students. **Live:** https://jorgeramos.github.io/human-body-atlas/
+Interactive learning modules organised by **subject** and **level** — from grade school to medical
+school. **Live:** https://jorgeramos.github.io/human-body-atlas/
 
-First module: **cardiovascular system** — heart chambers, valves, coronary vessels, great vessels and
+Pick your level on the landing page to see the modules made for you. First available module:
+the **Human Body Atlas — cardiovascular system** — heart chambers, valves, coronary vessels, great vessels and
 the systemic circulation, with animated blood flow and a cardiac-cycle monitor (Wiggers diagram).
 
 ## Try it

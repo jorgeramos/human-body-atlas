@@ -1,10 +1,12 @@
-# Human Body Atlas
+# Study Hub
 
-Interactive 3D human-body study guide for a medical student (Three.js + React + TypeScript + Vite,
-shadcn/ui + Tailwind v4, Jotai, XState, Dexie).
+A multi-subject learning hub (landing page → subjects → level-tagged modules). First app: the
+interactive 3D Human Body Atlas (Three.js + React + TypeScript + Vite, shadcn/ui + Tailwind v4,
+Jotai, XState, Dexie). Live: https://jorgeramos.github.io/human-body-atlas/
 
-**Always load the `body-builder` skill (`.claude/skills/body-builder/SKILL.md`) before working here.**
-It holds the architecture, coordinate conventions, content standards and definition of done.
+**Always load the `learning-hub` skill first** (hub, catalogue, levels, adding modules, deployment).
+For work inside the anatomy atlas also load **`body-builder`** (architecture, coordinate conventions,
+content standards, definition of done).
 
 ## Commands
 

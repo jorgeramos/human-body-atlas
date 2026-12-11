@@ -1,13 +1,56 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Provider, useAtomValue } from 'jotai';
 import '@/styles/globals.css';
-import { App } from '@/app/App';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { appStore, themeAtom } from '@/core/state/atoms';
+import { Landing } from '@/hub/Landing';
+import { HUB_NAME } from '@/hub/state';
+import { useHashRoute } from '@/hub/router';
+import { MODULES } from '@/hub/model/catalog';
+
+// Each learning app is code-split: the landing page never downloads Three.js.
+const AnatomyAtlas = lazy(() => import('@/app/App').then((m) => ({ default: m.App })));
+
+const APPS: Record<string, React.ComponentType> = {
+  '/anatomy/cardiovascular': AnatomyAtlas,
+};
+
+function ThemeSync() {
+  const theme = useAtomValue(themeAtom);
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+  return null;
+}
+
+function Root() {
+  const route = useHashRoute();
+  const App = APPS[route];
+  const mod = MODULES.find((m) => m.route === route);
+  useEffect(() => {
+    document.title = mod ? `${mod.title} · ${HUB_NAME}` : HUB_NAME;
+  }, [mod]);
+  return (
+    <>
+      <ThemeSync />
+      {App ? (
+        <Suspense fallback={<div className="scene-backdrop grid h-full place-items-center text-sm text-muted-foreground">Loading…</div>}>
+          <App />
+        </Suspense>
+      ) : (
+        <Landing />
+      )}
+    </>
+  );
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <TooltipProvider delayDuration={300}>
-      <App />
-    </TooltipProvider>
+    <Provider store={appStore}>
+      <TooltipProvider delayDuration={300}>
+        <Root />
+      </TooltipProvider>
+    </Provider>
   </StrictMode>,
 );

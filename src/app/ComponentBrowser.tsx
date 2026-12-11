@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useSelector } from '@xstate/react';
-import { ChevronRight, Eye, EyeOff, LocateFixed, PanelLeftClose, Search, Spotlight } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, Home, LocateFixed, PanelLeftClose, Search, Spotlight } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { navigate } from '@/hub/router';
 import { matchesQuery, type TreeNode } from '@/core/model/tree';
 import { hiddenAtom, hoveredAtom, leftPanelOpenAtom, selectedAtom } from '@/core/state/atoms';
 import { Input } from '@/components/ui/input';
@@ -25,6 +26,9 @@ export function ComponentBrowser() {
     <aside className="absolute left-3 top-3 bottom-3 flex w-80 flex-col rounded-xl border bg-card/85 text-card-foreground shadow-xl backdrop-blur-md">
       <div className="space-y-2 border-b p-3">
         <div className="flex items-start gap-2">
+          <Button size="icon" variant="ghost" className="size-8" onClick={() => navigate('/')} aria-label="Back to the hub" title="Back to the hub">
+            <Home className="size-4" />
+          </Button>
           <div className="min-w-0 flex-1">
             <h1 className="text-sm font-semibold tracking-tight">Human Body Atlas</h1>
             <p className="text-xs text-muted-foreground">Cardiovascular system · study mode</p>

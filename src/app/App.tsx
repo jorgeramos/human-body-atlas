@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Provider, useAtom, useAtomValue } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { useSelector } from '@xstate/react';
 import { BookOpen, PanelLeftOpen, PanelRightOpen } from 'lucide-react';
 import { cyclePanelOpenAtom, leftPanelOpenAtom, rightPanelOpenAtom } from '@/core/state/atoms';
@@ -7,7 +7,7 @@ import { NavToolbar } from './NavToolbar';
 import { CyclePanel } from './CyclePanel';
 import { MediaViewer } from './media/MediaViewer';
 import { Engine } from '@/core/render/engine';
-import { appStore, themeAtom } from '@/core/state/atoms';
+import { appStore } from '@/core/state/atoms';
 import { modelsFor } from '@/modules/models';
 import { BODY_ASSETS } from '@/modules/body/profiles';
 import { bodyProfileAtom } from '@/core/state/atoms';
@@ -18,20 +18,9 @@ import { ComponentBrowser } from './ComponentBrowser';
 import { RightPanel } from './RightPanel';
 import { Toolbar } from './Toolbar';
 
-function ThemeSync() {
-  const theme = useAtomValue(themeAtom);
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-  }, [theme]);
-  return null;
-}
-
+/** The anatomy atlas (cardiovascular module). Rendered inside the hub's Jotai Provider. */
 export function App() {
-  return (
-    <Provider store={appStore}>
-      <Atlas />
-    </Provider>
-  );
+  return <Atlas />;
 }
 
 function Atlas() {
@@ -65,7 +54,6 @@ function Atlas() {
 
   return (
     <>
-      <ThemeSync />
       <Layout>
         <div className="scene-backdrop absolute inset-0" />
         <div ref={hostRef} className="absolute inset-0 isolate" />
