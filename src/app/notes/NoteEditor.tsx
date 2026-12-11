@@ -1,0 +1,368 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from 'jotai';
+import { useSelector } from '@xstate/react';
+import { FileText, Link2, MousePointerClick, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  attachmentKind,
+  createNote,
+  DEFAULT_SUBJECTS,
+  normalizeTag,
+  SOURCE_KINDS,
+  updateNote,
+  type Attachment,
+  type Note,
+  type SourceKind,
+} from '@/core/model/notes';
+import { selectedAtom } from '@/core/state/atoms';
+import { cn } from '@/lib/utils';
+import { useEngine } from '../useEngine';
+import { useMachines } from '../machines';
+import { newId, notesRepo, useAllNotes, useFeatureName } from './useNotes';
+import { AttachmentView } from './Attachments';
+
+interface Draft {
+  title: string;
+  body: string;
+  subject: string;
+  studiedOn: string;
+  sourceKind: SourceKind | '';
+  sourceTitle: string;
+  sourceDetail: string;
+  tags: string[];
+  features: string[];
+  attachments: Attachment[];
+}
+
+const emptyDraft = (features: string[]): Draft => {
+  const n = createNote({ features }, new Date(), newId);
+  return { title: '', body: '', subject: '', studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments: [] };
+};
+
+const fromNote = (n: Note): Draft => ({
+  title: n.title,
+  body: n.body,
+  subject: n.subject,
+  studiedOn: n.studiedOn,
+  sourceKind: n.source?.kind ?? '',
+  sourceTitle: n.source?.title ?? '',
+  sourceDetail: n.source?.detail ?? '',
+  tags: n.tags,
+  features: n.features,
+  attachments: n.attachments,
+});
+
+/** Personal note editor. Non-modal so structures can be linked by clicking them in 3D. */
+export function NoteEditor() {
+  const engine = useEngine();
+  const store = useStore();
+  const { noteEditor } = useMachines();
+  const { noteId, initialFeatures, session } = useSelector(noteEditor, (s) => s.context);
+  const linking = useSelector(noteEditor, (s) => s.matches({ editing: 'linking' }));
+  const notes = useAllNotes();
+  const existing = useMemo(() => notes?.find((n) => n.id === noteId), [notes, noteId]);
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft(initialFeatures));
+  const [tagInput, setTagInput] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [featureQuery, setFeatureQuery] = useState('');
+  const pendingMedia = useRef(new Map<string, Blob>());
+  const removedMedia = useRef(new Set<string>());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const featureName = useFeatureName();
+  const loadedFor = useRef<string | null>(null);
+
+  // Reset the form whenever the editor is (re)opened.
+  useEffect(() => {
+    pendingMedia.current.clear();
+    removedMedia.current.clear();
+    loadedFor.current = null;
+    setDraft(emptyDraft(initialFeatures));
+  }, [session, initialFeatures]);
+  useEffect(() => {
+    if (existing && loadedFor.current !== `${session}:${existing.id}`) {
+      loadedFor.current = `${session}:${existing.id}`;
+      setDraft(fromNote(existing));
+    }
+  }, [existing, session]);
+
+  // Link mode: every structure selected in 3D is attached to the note.
+  useEffect(() => {
+    if (!linking) return;
+    return store.sub(selectedAtom, () => {
+      const id = store.get(selectedAtom);
+      if (id) setDraft((d) => (d.features.includes(id) ? d : { ...d, features: [...d.features, id] }));
+    });
+  }, [linking, store]);
+
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const subjects = useMemo(() => [...new Set([...DEFAULT_SUBJECTS, ...(notes ?? []).map((n) => n.subject).filter(Boolean)])], [notes]);
+  const allTags = useMemo(() => [...new Set((notes ?? []).flatMap((n) => n.tags))], [notes]);
+  const featureMatches = useMemo(() => {
+    const q = featureQuery.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return engine
+      .allNodes()
+      .filter((n) => n.name.toLowerCase().includes(q) && !draft.features.includes(n.id))
+      .slice(0, 8);
+  }, [featureQuery, engine, draft.features]);
+
+  const addTag = (raw: string) => {
+    const t = normalizeTag(raw);
+    if (t && !draft.tags.includes(t)) set('tags', [...draft.tags, t]);
+    setTagInput('');
+  };
+
+  const addFiles = (files: FileList | File[]) => {
+    const atts: Attachment[] = [];
+    for (const f of Array.from(files)) {
+      const mediaId = newId();
+      pendingMedia.current.set(mediaId, f);
+      atts.push({ id: newId(), kind: attachmentKind(f.type, f.name), name: f.name || 'pasted-image.png', mime: f.type, size: f.size, mediaId, createdAt: new Date().toISOString() });
+    }
+    set('attachments', [...draft.attachments, ...atts]);
+  };
+
+  const removeAttachment = (a: Attachment) => {
+    if (a.mediaId) {
+      if (pendingMedia.current.has(a.mediaId)) pendingMedia.current.delete(a.mediaId);
+      else removedMedia.current.add(a.mediaId);
+    }
+    set('attachments', draft.attachments.filter((x) => x.id !== a.id));
+  };
+
+  const save = async () => {
+    const patch: Partial<Note> = {
+      title: draft.title,
+      body: draft.body,
+      subject: draft.subject,
+      studiedOn: draft.studiedOn,
+      source: draft.sourceKind || draft.sourceTitle ? { kind: draft.sourceKind || 'other', title: draft.sourceTitle, detail: draft.sourceDetail || undefined } : undefined,
+      tags: tagInput ? [...draft.tags, tagInput] : draft.tags,
+      features: draft.features,
+      attachments: draft.attachments,
+    };
+    const note = existing ? updateNote(existing, patch, new Date()) : createNote(patch, new Date(), newId);
+    for (const [id, blob] of pendingMedia.current) await notesRepo.putMedia(id, blob);
+    for (const id of removedMedia.current) await notesRepo.removeMedia(id);
+    await notesRepo.save(note);
+    noteEditor.send({ type: 'SAVED', noteId: note.id });
+    noteEditor.send({ type: 'CLOSE' });
+  };
+
+  const remove = async () => {
+    if (existing) await notesRepo.remove(existing.id);
+    noteEditor.send({ type: 'CLOSE' });
+  };
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+      }}
+    >
+      <div className="flex items-center gap-2 border-b px-3 py-2">
+        <FileText className="size-4 text-muted-foreground" />
+        <span className="flex-1 text-sm font-semibold">{existing ? 'Edit note' : 'New note'}</span>
+        <Button size="icon" variant="ghost" className="size-7" onClick={() => noteEditor.send({ type: 'CLOSE' })} aria-label="Close editor">
+          <X className="size-4" />
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+        <Input value={draft.title} onChange={(e) => set('title', e.target.value)} placeholder="Title" className="h-8 text-sm font-medium" autoFocus />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Studied on">
+            <Input type="date" value={draft.studiedOn} onChange={(e) => set('studiedOn', e.target.value)} className="h-8 text-xs" />
+          </Field>
+          <Field label="Subject">
+            <Input list="hb-subjects" value={draft.subject} onChange={(e) => set('subject', e.target.value)} placeholder="e.g. Physiology" className="h-8 text-xs" />
+            <datalist id="hb-subjects">
+              {subjects.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </Field>
+        </div>
+        <Field label="Source">
+          <div className="grid grid-cols-[8.5rem_1fr] gap-2">
+            <Select value={draft.sourceKind} onValueChange={(v) => set('sourceKind', v as SourceKind)}>
+              <SelectTrigger size="sm" className="h-8 w-full text-xs">
+                <SelectValue placeholder="Type…" />
+              </SelectTrigger>
+              <SelectContent>
+                {SOURCE_KINDS.map((k) => (
+                  <SelectItem key={k.id} value={k.id} className="text-xs">
+                    {k.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input value={draft.sourceTitle} onChange={(e) => set('sourceTitle', e.target.value)} placeholder="Course, book, lecturer…" className="h-8 text-xs" />
+          </div>
+          <Input value={draft.sourceDetail} onChange={(e) => set('sourceDetail', e.target.value)} placeholder="Chapter, page, lecture #, timestamp…" className="mt-2 h-8 text-xs" />
+        </Field>
+
+        <Field label="Linked body features">
+          <div className="flex flex-wrap gap-1">
+            {draft.features.map((f) => (
+              <Badge key={f} variant="secondary" className="gap-1 pr-1">
+                <button onClick={() => { engine.select(f); engine.focus(f); }} className="hover:underline">
+                  {featureName(f)}
+                </button>
+                <button onClick={() => set('features', draft.features.filter((x) => x !== f))} aria-label="Unlink">
+                  <X className="size-3" />
+                </button>
+              </Badge>
+            ))}
+            {draft.features.length === 0 && <span className="text-muted-foreground">None yet</span>}
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            <Button
+              size="sm"
+              variant={linking ? 'default' : 'secondary'}
+              className={cn('h-7 flex-1 text-xs', linking && 'animate-pulse')}
+              onClick={() => noteEditor.send({ type: 'TOGGLE_LINK' })}
+            >
+              <MousePointerClick className="size-3.5" /> {linking ? 'Click structures in 3D… (done)' : 'Link by clicking in 3D'}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-7 text-xs"
+              disabled={!store.get(selectedAtom)}
+              onClick={() => {
+                const id = store.get(selectedAtom);
+                if (id && !draft.features.includes(id)) set('features', [...draft.features, id]);
+              }}
+            >
+              <Plus className="size-3.5" /> Selected
+            </Button>
+          </div>
+          <div className="relative mt-2">
+            <Input value={featureQuery} onChange={(e) => setFeatureQuery(e.target.value)} placeholder="Search a structure to link…" className="h-8 text-xs" />
+            {featureMatches.length > 0 && (
+              <div className="absolute inset-x-0 top-9 z-10 rounded-md border bg-popover p-1 shadow-lg">
+                {featureMatches.map((n) => (
+                  <button
+                    key={n.id}
+                    className="block w-full truncate rounded px-2 py-1 text-left hover:bg-accent"
+                    onClick={() => {
+                      set('features', [...draft.features, n.id]);
+                      setFeatureQuery('');
+                    }}
+                  >
+                    {n.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </Field>
+
+        <Field label="Labels">
+          <div className="flex flex-wrap items-center gap-1 rounded-md border px-2 py-1">
+            {draft.tags.map((t) => (
+              <Badge key={t} variant="outline" className="gap-1 pr-1">
+                #{t}
+                <button onClick={() => set('tags', draft.tags.filter((x) => x !== t))} aria-label="Remove label">
+                  <X className="size-3" />
+                </button>
+              </Badge>
+            ))}
+            <input
+              list="hb-tags"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ',') {
+                  e.preventDefault();
+                  addTag(tagInput);
+                } else if (e.key === 'Backspace' && !tagInput && draft.tags.length) set('tags', draft.tags.slice(0, -1));
+              }}
+              onBlur={() => tagInput && addTag(tagInput)}
+              placeholder={draft.tags.length ? '' : 'exam-1, high-yield… (Enter)'}
+              className="min-w-24 flex-1 bg-transparent py-1 outline-none"
+            />
+            <datalist id="hb-tags">
+              {allTags.map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+          </div>
+        </Field>
+
+        <Field label="Notes">
+          <Textarea
+            value={draft.body}
+            onChange={(e) => set('body', e.target.value)}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData.files);
+              if (files.length) {
+                e.preventDefault();
+                addFiles(files);
+              }
+            }}
+            placeholder="Write your notes… (paste or drop images, PDFs, audio)"
+            className="min-h-40 text-xs leading-relaxed"
+          />
+        </Field>
+
+        <Field label="Media & links">
+          <div className="space-y-2">
+            {draft.attachments.map((a) => (
+              <AttachmentView key={a.id} attachment={a} pendingBlob={a.mediaId ? pendingMedia.current.get(a.mediaId) : undefined} onRemove={() => removeAttachment(a)} />
+            ))}
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={() => fileInput.current?.click()}>
+              <Paperclip className="size-3.5" /> Attach files
+            </Button>
+            <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+            <Input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://…" className="h-7 flex-1 text-xs" />
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-7 text-xs"
+              disabled={!/^https?:\/\//.test(linkUrl)}
+              onClick={() => {
+                set('attachments', [...draft.attachments, { id: newId(), kind: 'link', name: linkUrl, url: linkUrl, createdAt: new Date().toISOString() }]);
+                setLinkUrl('');
+              }}
+            >
+              <Link2 className="size-3.5" /> Add
+            </Button>
+          </div>
+        </Field>
+      </div>
+      <div className="flex gap-1.5 border-t p-2">
+        {existing && (
+          <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive" onClick={remove}>
+            <Trash2 className="size-3.5" /> Delete
+          </Button>
+        )}
+        <div className="flex-1" />
+        <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => noteEditor.send({ type: 'CLOSE' })}>
+          Cancel
+        </Button>
+        <Button size="sm" className="h-8 text-xs" onClick={save}>
+          <Save className="size-3.5" /> Save
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      {children}
+    </div>
+  );
+}

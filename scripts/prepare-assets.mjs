@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+/**
+ * Asset pipeline for HuBMAP Human Reference Atlas (HRA) 3D reference organs.
+ * License: CC BY 4.0 — attribution in docs/ATTRIBUTION.md and the in-app About panel.
+ *
+ *   node scripts/prepare-assets.mjs            # download (cached) + process
+ *
+ * Steps per model: weld → (optional) simplify → meshopt-compress → public/models/hra/<out>.glb
+ * Also extracts vessel centerlines (for blood-flow particles) into
+ * src/modules/cardiovascular/data/centerlines.json.
+ *
+ * Coordinate frame: HRA "VH_M" frame, metres, +x = patient's LEFT, +y = up,
+ * +z = anterior. The app lifts the whole frame by HRA_FLOOR_OFFSET so feet are at y=0.
+ */
+import { NodeIO } from '@gltf-transform/core';
+import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { weld, simplify, meshopt, dedup, prune } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const CACHE = path.join(ROOT, '.cache/hra');
+const OUT = path.join(ROOT, 'public/models/hra');
+const BASE = 'https://raw.githubusercontent.com/hubmapconsortium/ccf-releases/main/v1.2/models';
+
+const MODELS = [
+  { src: 'VH_M_Heart.glb', out: 'heart.glb', simplifyRatio: 0.5 },
+  { src: 'VH_M_Blood_Vasculature.glb', out: 'vasculature.glb', simplifyRatio: 0.5, centerlines: true },
+  { src: 'VH_M_Skin.glb', out: 'skin.glb', simplifyRatio: 0.15 },
+  { src: 'VH_M_Lung.glb', out: 'lungs.glb', simplifyRatio: 0.35 },
+];
+
+async function fetchCached(name) {
+  const file = path.join(CACHE, name);
+  try {
+    await fs.access(file);
+    return file;
+  } catch {}
+  await fs.mkdir(CACHE, { recursive: true });
+  console.log(`↓ ${name}`);
+  const res = await fetch(`${BASE}/${name}`);
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+  await fs.writeFile(file, Buffer.from(await res.arrayBuffer()));
+  return file;
+}
+
+/** Geodesic-binning centerline: Dijkstra over mesh edges from one tip, bin by distance, centroid per bin. */
+function centerline(positions, indices, binWidth = 0.006) {
+  const n = positions.length / 3;
+  const P = (i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const adj = Array.from({ length: n }, () => []);
+  for (let t = 0; t < indices.length; t += 3) {
+    const tri = [indices[t], indices[t + 1], indices[t + 2]];
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k], b = tri[(k + 1) % 3];
+      const w = dist(P(a), P(b));
+      adj[a].push(b, w);
+      adj[b].push(a, w);
+    }
+  }
+  // Largest connected component only.
+  const comp = new Int32Array(n).fill(-1);
+  let best = -1, bestSize = 0;
+  for (let s = 0, c = 0; s < n; s++) {
+    if (comp[s] !== -1) continue;
+    let size = 0;
+    const stack = [s];
+    comp[s] = c;
+    while (stack.length) {
+      const v = stack.pop();
+      size++;
+      for (let k = 0; k < adj[v].length; k += 2) {
+        const u = adj[v][k];
+        if (comp[u] === -1) { comp[u] = c; stack.push(u); }
+      }
+    }
+    if (size > bestSize) { bestSize = size; best = c; }
+    c++;
+  }
+  const verts = [];
+  for (let i = 0; i < n; i++) if (comp[i] === best) verts.push(i);
+
+  const dijkstra = (src) => {
+    const d = new Float64Array(n).fill(Infinity);
+    d[src] = 0;
+    // Binary heap
+    const heap = [[0, src]];
+    const push = (x) => { heap.push(x); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0]; const last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    while (heap.length) {
+      const [dv, v] = pop();
+      if (dv > d[v]) continue;
+      for (let k = 0; k < adj[v].length; k += 2) {
+        const u = adj[v][k], nd = dv + adj[v][k + 1];
+        if (nd < d[u]) { d[u] = nd; push([nd, u]); }
+      }
+    }
+    return d;
+  };
+  // Tip A = geodesically farthest from an arbitrary vertex; then distances from A.
+  const d0 = dijkstra(verts[0]);
+  let a = verts[0];
+  for (const v of verts) if (d0[v] > d0[a]) a = v;
+  const d = dijkstra(a);
+  let maxD = 0;
+  for (const v of verts) maxD = Math.max(maxD, d[v]);
+  const bins = Math.max(2, Math.round(maxD / binWidth));
+  const sums = Array.from({ length: bins }, () => [0, 0, 0, 0]);
+  for (const v of verts) {
+    const b = Math.min(bins - 1, Math.floor((d[v] / maxD) * bins));
+    const p = P(v);
+    sums[b][0] += p[0]; sums[b][1] += p[1]; sums[b][2] += p[2]; sums[b][3]++;
+  }
+  const pts = sums.filter((s) => s[3] > 0).map((s) => [s[0] / s[3], s[1] / s[3], s[2] / s[3]]);
+  // Mean radius: average distance from vertices to nearest centerline point.
+  let rs = 0, rc = 0;
+  for (let i = 0; i < verts.length; i += 7) {
+    const p = P(verts[i]);
+    let m = Infinity;
+    for (const c of pts) m = Math.min(m, dist(p, c));
+    rs += m; rc++;
+  }
+  // Light smoothing.
+  const sm = pts.map((p, i) => {
+    if (i === 0 || i === pts.length - 1) return p;
+    const q = pts[i - 1], r = pts[i + 1];
+    return [0, 1, 2].map((k) => (q[k] + 2 * p[k] + r[k]) / 4);
+  });
+  return { points: sm.map((p) => p.map((x) => +x.toFixed(4))), radius: +(rs / rc).toFixed(4) };
+}
+
+async function main() {
+  await MeshoptEncoder.ready;
+  await MeshoptSimplifier.ready;
+  const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({
+    'meshopt.encoder': MeshoptEncoder,
+  });
+  await fs.mkdir(OUT, { recursive: true });
+  const centerlines = {};
+
+  for (const m of MODELS) {
+    const file = await fetchCached(m.src);
+    const doc = await io.read(file);
+    await doc.transform(weld());
+
+    if (m.centerlines) {
+      for (const node of doc.getRoot().listNodes()) {
+        const mesh = node.getMesh();
+        if (!mesh) continue;
+        const prim = mesh.listPrimitives()[0];
+        const pos = prim.getAttribute('POSITION').getArray();
+        const idx = prim.getIndices().getArray();
+        centerlines[node.getName()] = centerline(pos, idx);
+      }
+    }
+
+    await doc.transform(
+      simplify({ simplifier: MeshoptSimplifier, ratio: m.simplifyRatio, error: 0.0005 }),
+      dedup(),
+      prune(),
+      meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+    );
+    const target = path.join(OUT, m.out);
+    await io.write(target, doc);
+    const { size } = await fs.stat(target);
+    console.log(`✓ ${m.out}  ${(size / 1e6).toFixed(2)} MB`);
+  }
+
+  const clFile = path.join(ROOT, 'src/modules/cardiovascular/data/centerlines.json');
+  await fs.mkdir(path.dirname(clFile), { recursive: true });
+  await fs.writeFile(clFile, JSON.stringify(centerlines));
+  console.log(`✓ centerlines: ${Object.keys(centerlines).length} vessels`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

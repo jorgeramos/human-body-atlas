@@ -1,0 +1,61 @@
+import { useEffect, useMemo, useState } from 'react';
+import { DexieNotesRepository, type NotesRepository } from '@/core/storage/notes-db';
+import type { Note } from '@/core/model/notes';
+import { findNode, subtreeIds } from '@/core/model/tree';
+import { structureForNode } from '@/modules/catalog';
+import { useEngine } from '../useEngine';
+
+/** App-wide notes repository (IndexedDB). */
+export const notesRepo: NotesRepository = new DexieNotesRepository();
+
+export const newId = () => crypto.randomUUID();
+
+/** Live list of all notes. */
+export function useAllNotes(): Note[] | undefined {
+  const [notes, setNotes] = useState<Note[]>();
+  useEffect(() => notesRepo.watch(setNotes), []);
+  return notes;
+}
+
+/** Display name for a linked feature id. */
+export function useFeatureName() {
+  const engine = useEngine();
+  return (id: string) => {
+    const info = engine.nodeInfo(id);
+    if (!info) return id;
+    const s = structureForNode(id, [...info.path].reverse().map((p) => p.id));
+    return info.node.name || s?.name || id;
+  };
+}
+
+/** Feature ids that count as "this feature" for filtering: the node and its subtree. */
+export function useFeatureExpander() {
+  const engine = useEngine();
+  return useMemo(
+    () => (id: string) => {
+      const n = findNode(engine.tree, id);
+      return n ? subtreeIds(n) : [id];
+    },
+    [engine],
+  );
+}
+
+/** Object URL for a stored media blob (revoked on unmount). */
+export function useMediaUrl(mediaId: string | undefined): string | undefined {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!mediaId) return;
+    let u: string | undefined;
+    let alive = true;
+    notesRepo.getMedia(mediaId).then((blob) => {
+      if (!alive || !blob) return;
+      u = URL.createObjectURL(blob);
+      setUrl(u);
+    });
+    return () => {
+      alive = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [mediaId]);
+  return url;
+}

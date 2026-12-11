@@ -1,0 +1,113 @@
+import Dexie, { liveQuery, type Table } from 'dexie';
+import { makeBundle, parseBundle, type Note, type NotesBundle } from '../model/notes';
+
+/**
+ * Personal notes database (IndexedDB via Dexie).
+ *  - notes: indexed by study day, subject, and multi-entry tags & linked features
+ *  - media: attachment blobs (images, audio, PDFs…), keyed by attachment mediaId
+ * The UI talks to the NotesRepository interface so a remote backend can replace this later.
+ */
+export interface MediaRow {
+  id: string;
+  blob: Blob;
+}
+
+export class NotesDb extends Dexie {
+  notes!: Table<Note, string>;
+  media!: Table<MediaRow, string>;
+
+  constructor(name = 'human-body-notes') {
+    super(name);
+    this.version(1).stores({
+      notes: 'id, studiedOn, subject, updatedAt, *tags, *features',
+      media: 'id',
+    });
+  }
+}
+
+export interface NotesRepository {
+  list(): Promise<Note[]>;
+  /** Observable list (re-emits on any change, across tabs). */
+  watch(fn: (notes: Note[]) => void): () => void;
+  byFeature(featureIds: string[]): Promise<Note[]>;
+  save(note: Note): Promise<void>;
+  remove(id: string): Promise<void>;
+  putMedia(id: string, blob: Blob): Promise<void>;
+  getMedia(id: string): Promise<Blob | undefined>;
+  removeMedia(id: string): Promise<void>;
+}
+
+export class DexieNotesRepository implements NotesRepository {
+  constructor(readonly db = new NotesDb()) {}
+
+  list() {
+    return this.db.notes.toArray();
+  }
+
+  watch(fn: (notes: Note[]) => void) {
+    const sub = liveQuery(() => this.db.notes.toArray()).subscribe({ next: fn });
+    return () => sub.unsubscribe();
+  }
+
+  async byFeature(featureIds: string[]) {
+    if (featureIds.length === 0) return [];
+    return this.db.notes.where('features').anyOf(featureIds).distinct().toArray();
+  }
+
+  async save(note: Note) {
+    await this.db.notes.put(note);
+  }
+
+  async remove(id: string) {
+    await this.db.transaction('rw', this.db.notes, this.db.media, async () => {
+      const note = await this.db.notes.get(id);
+      const media = (note?.attachments ?? []).map((a) => a.mediaId).filter((m): m is string => !!m);
+      await this.db.media.bulkDelete(media);
+      await this.db.notes.delete(id);
+    });
+  }
+
+  async putMedia(id: string, blob: Blob) {
+    await this.db.media.put({ id, blob });
+  }
+
+  async getMedia(id: string) {
+    return (await this.db.media.get(id))?.blob;
+  }
+
+  async removeMedia(id: string) {
+    await this.db.media.delete(id);
+  }
+}
+
+const blobToDataUrl = (b: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(b);
+  });
+
+/** Full backup including media as data URLs. */
+export async function exportNotes(repo: NotesRepository, now = new Date()): Promise<NotesBundle> {
+  const notes = await repo.list();
+  const media: Record<string, string> = {};
+  for (const n of notes) {
+    for (const a of n.attachments) {
+      if (!a.mediaId) continue;
+      const blob = await repo.getMedia(a.mediaId);
+      if (blob) media[a.mediaId] = await blobToDataUrl(blob);
+    }
+  }
+  return makeBundle(notes, media, now);
+}
+
+/** Merge a backup (same id overwrites). Returns the number of notes imported. */
+export async function importNotes(repo: NotesRepository, raw: string): Promise<number> {
+  const bundle = parseBundle(raw);
+  for (const [id, url] of Object.entries(bundle.media)) {
+    await repo.putMedia(id, await (await fetch(url)).blob());
+  }
+  for (const n of bundle.notes) await repo.save(n);
+  return bundle.notes.length;
+}

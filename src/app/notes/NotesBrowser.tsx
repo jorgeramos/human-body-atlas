@@ -1,0 +1,265 @@
+import { useMemo, useRef } from 'react';
+import { useAtom, useAtomValue } from 'jotai';
+import { Download, Image, Paperclip, Plus, Search, Upload, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { dateRange, facets, filterNotes, groupByDay, SOURCE_KINDS, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
+import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
+import { exportNotes, importNotes } from '@/core/storage/notes-db';
+import { cn } from '@/lib/utils';
+import { useEngine } from '../useEngine';
+import { useMachines } from '../machines';
+import { notesRepo, useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
+
+const DATES: { id: DatePreset; label: string }[] = [
+  { id: 'all', label: 'Any time' },
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'Last 7 days' },
+  { id: 'month', label: 'Last 30 days' },
+  { id: 'year', label: 'Last year' },
+];
+const ANY = '__any__';
+
+const dayLabel = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+
+/** Personal notes: search and filter by text, date, subject, label, source, linked feature. */
+export function NotesBrowser() {
+  const { noteEditor } = useMachines();
+  const notes = useAllNotes();
+  const [f, setF] = useAtom(notesFilterAtom);
+  const selected = useAtomValue(selectedAtom);
+  const expand = useFeatureExpander();
+  const featureName = useFeatureName();
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const all = notes ?? [];
+  const fac = useMemo(() => facets(all), [all]);
+  const filtered = useMemo(
+    () =>
+      filterNotes(
+        all,
+        {
+          text: f.text,
+          subject: f.subject || undefined,
+          tags: f.tags,
+          feature: f.feature || undefined,
+          sourceKind: f.sourceKind || undefined,
+          hasMedia: f.hasMedia,
+          ...dateRange(f.date, new Date()),
+        },
+        expand,
+      ),
+    [all, f, expand],
+  );
+  const groups = groupByDay(filtered);
+  const active = !!(f.text || f.subject || f.tags.length || f.feature || f.sourceKind || f.date !== 'all' || f.hasMedia);
+
+  const download = async () => {
+    const bundle = await exportNotes(notesRepo);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `human-body-notes-${bundle.exportedAt.slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-2 border-b p-2">
+        <div className="flex gap-1.5">
+          <div className="relative flex-1">
+            <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} placeholder="Search my notes…" className="h-8 pl-7 text-xs" />
+          </div>
+          <Button size="sm" className="h-8 text-xs" onClick={() => noteEditor.send({ type: 'OPEN', noteId: null, features: selected ? [selected] : [] })}>
+            <Plus className="size-3.5" /> New
+          </Button>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <Select value={f.date} onValueChange={(v) => setF({ ...f, date: v as DatePreset })}>
+            <SelectTrigger size="sm" className="h-7 w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DATES.map((d) => (
+                <SelectItem key={d.id} value={d.id} className="text-xs">
+                  {d.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={f.subject || ANY} onValueChange={(v) => setF({ ...f, subject: v === ANY ? '' : v })}>
+            <SelectTrigger size="sm" className="h-7 w-full text-xs">
+              <SelectValue placeholder="Subject" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANY} className="text-xs">
+                Any subject
+              </SelectItem>
+              {fac.subjects.map((s) => (
+                <SelectItem key={s.value} value={s.value} className="text-xs">
+                  {s.value} ({s.count})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={f.sourceKind || ANY} onValueChange={(v) => setF({ ...f, sourceKind: v === ANY ? '' : (v as SourceKind) })}>
+            <SelectTrigger size="sm" className="h-7 w-full text-xs">
+              <SelectValue placeholder="Source" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANY} className="text-xs">
+                Any source
+              </SelectItem>
+              {SOURCE_KINDS.map((k) => (
+                <SelectItem key={k.id} value={k.id} className="text-xs">
+                  {k.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <FilterChip
+            active={!!f.feature}
+            onClick={() => setF({ ...f, feature: f.feature ? '' : (selected ?? '') })}
+            disabled={!f.feature && !selected}
+            title="Only notes linked to the selected feature (or its parts)"
+          >
+            {f.feature ? `On: ${featureName(f.feature)}` : 'On selected feature'}
+          </FilterChip>
+          <FilterChip active={f.hasMedia} onClick={() => setF({ ...f, hasMedia: !f.hasMedia })}>
+            <Image className="size-3" /> Has media
+          </FilterChip>
+          {fac.tags.slice(0, 12).map((t) => {
+            const on = f.tags.includes(t.value);
+            return (
+              <FilterChip key={t.value} active={on} onClick={() => setF({ ...f, tags: on ? f.tags.filter((x) => x !== t.value) : [...f.tags, t.value] })}>
+                #{t.value}
+              </FilterChip>
+            );
+          })}
+          {active && (
+            <button
+              className="ml-auto flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+              onClick={() => setF({ text: '', subject: '', tags: [], feature: '', sourceKind: '', date: 'all', hasMedia: false })}
+            >
+              <X className="size-3" /> Clear
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {notes && all.length === 0 && (
+          <div className="p-4 text-center text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">No personal notes yet</p>
+            <p className="mt-1">Select a structure and press “New” to write a note linked to it — from class, a book, a video…</p>
+          </div>
+        )}
+        {all.length > 0 && filtered.length === 0 && <p className="p-4 text-center text-xs text-muted-foreground">No notes match these filters.</p>}
+        {groups.map((g) => (
+          <div key={g.day} className="mb-3">
+            <p className="sticky top-0 z-[1] mb-1 bg-card/90 px-1 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur">{dayLabel(g.day)}</p>
+            <div className="space-y-1.5">
+              {g.notes.map((n) => (
+                <NoteCard key={n.id} note={n} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-1.5 border-t p-2 text-[11px] text-muted-foreground">
+        <span className="flex-1">
+          {filtered.length} of {all.length} notes · stored on this device
+        </span>
+        <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={download} title="Export a backup (includes media)">
+          <Download className="size-3" /> Export
+        </Button>
+        <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => importRef.current?.click()}>
+          <Upload className="size-3" /> Import
+        </Button>
+        <input
+          ref={importRef}
+          type="file"
+          accept="application/json"
+          hidden
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (file) await importNotes(notesRepo, await file.text());
+            e.target.value = '';
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function FilterChip({ active, children, ...rest }: { active: boolean; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      {...rest}
+      className={cn(
+        'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors disabled:opacity-40',
+        active ? 'border-primary/60 bg-primary/20 text-foreground' : 'text-muted-foreground hover:bg-accent/60',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }) {
+  const engine = useEngine();
+  const { noteEditor } = useMachines();
+  const featureName = useFeatureName();
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => noteEditor.send({ type: 'OPEN', noteId: n.id })}
+      onKeyDown={(e) => e.key === 'Enter' && noteEditor.send({ type: 'OPEN', noteId: n.id })}
+      className="cursor-pointer rounded-lg border bg-background/40 p-2 text-xs transition-colors hover:bg-accent/40"
+    >
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 font-medium leading-snug">{n.title}</p>
+        {n.attachments.length > 0 && (
+          <span className="flex items-center gap-0.5 text-muted-foreground">
+            <Paperclip className="size-3" />
+            {n.attachments.length}
+          </span>
+        )}
+      </div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        {[n.subject, n.source && [n.source.title, n.source.detail].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
+      </p>
+      {!compact && n.body && <p className="mt-1 line-clamp-2 text-muted-foreground">{n.body}</p>}
+      {(n.features.length > 0 || n.tags.length > 0) && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {n.features.map((id) => (
+            <Badge
+              key={id}
+              variant="secondary"
+              className="cursor-pointer text-[10px]"
+              onClick={(e) => {
+                e.stopPropagation();
+                engine.select(id);
+                engine.focus(id);
+              }}
+            >
+              {featureName(id)}
+            </Badge>
+          ))}
+          {n.tags.map((t) => (
+            <Badge key={t} variant="outline" className="text-[10px]">
+              #{t}
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

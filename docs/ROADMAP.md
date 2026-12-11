@@ -1,0 +1,20 @@
+# Roadmap
+
+## Done — v0.1 Cardiovascular
+- HRA heart (chambers, valves, septum, papillary muscles), 104 named vessels, skin outline, lungs (context)
+- Schematic neck & limb vessels; conduction system (SA → AV → His → bundles/Purkinje)
+- Blood-flow particles (pulsatile arterial, steady venous, intracardiac inflow/outflow)
+- Cardiac cycle: 7 phases, Wiggers diagram, valves, heart-rate dependence, phase stepping
+- Component browser (nested), hotspots, isolate toggle, dark/light theme
+- Reference study guide per structure; personal notes (sources, labels, linked features, media, export/import)
+
+## Next
+- Quiz mode UI (generators already in `core/model/quiz.ts`) and guided tours UI (content in `cardiovascular/content/index.ts`)
+- Pressure–volume loop view; right-heart pressures
+- Animated valve leaflets (procedural) and interatrial septum
+- Notes: markdown rendering, note ↔ quiz flashcards, optional cloud sync (Convex)
+
+## Planned modules
+Respiratory (HRA lungs/trachea) · Skeletal (HRA pelvis, knee, BodyParts3D) · Muscular · Nervous (HRA spinal cord)
+· Digestive (HRA liver, pancreas, small intestine, spleen) · Urinary (HRA kidneys, ureters, bladder)
+· Endocrine (thymus…) · Lymphatic/immune · Reproductive (HRA prostate…) · Integumentary
