@@ -7,13 +7,14 @@ import { NavToolbar } from './NavToolbar';
 import { CyclePanel } from './CyclePanel';
 import { MediaViewer } from './media/MediaViewer';
 import { Engine } from '@/core/render/engine';
-import { appStore } from '@/core/state/atoms';
+import { appStore, pendingFocusAtom } from '@/core/state/atoms';
 import { modelsFor } from '@/modules/models';
 import { BODY_ASSETS } from '@/modules/body/profiles';
 import { bodyProfileAtom } from '@/core/state/atoms';
 import { CardioRuntime } from '@/modules/cardiovascular/render/runtime';
 import { CardioContext, EngineContext } from './useEngine';
-import { MachinesProvider, useMachines } from './machines';
+import { MachinesProvider } from './machines';
+import { useNoteEditor } from './notes/noteEditorContext';
 import { ComponentBrowser } from './ComponentBrowser';
 import { RightPanel } from './RightPanel';
 import { Toolbar } from './Toolbar';
@@ -40,6 +41,13 @@ function Atlas() {
         if (cancelled) return;
         cardio = new CardioRuntime(engine, { bbox: assets.bbox, limb: assets.limb, centerlines });
         setReady({ engine, cardio });
+        // Came here from a note's "View in 3D": select & zoom to that structure.
+        const pending = appStore.get(pendingFocusAtom);
+        if (pending && engine.has(pending)) {
+          appStore.set(pendingFocusAtom, null);
+          engine.select(pending);
+          requestAnimationFrame(() => engine.focus(pending));
+        }
       })
       .catch((err: unknown) => {
         console.error(err);
@@ -102,7 +110,7 @@ function Layout({ children }: { children: React.ReactNode }) {
 function Panels() {
   const [left, setLeft] = useAtom(leftPanelOpenAtom);
   const [right, setRight] = useAtom(rightPanelOpenAtom);
-  const { noteEditor } = useMachines();
+  const noteEditor = useNoteEditor();
   const editing = useSelector(noteEditor, (s) => !s.matches('closed'));
   // Opening the note editor (e.g. "Add to my notes") must reveal the right panel.
   useEffect(() => {

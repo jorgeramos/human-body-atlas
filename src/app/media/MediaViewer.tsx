@@ -13,8 +13,9 @@ import { viewportTarget } from '../viewport';
 import { EXHIBITS } from '@/modules/exhibits';
 import { structureForNode } from '@/modules/catalog';
 import { newId } from '../notes/useNotes';
-import { useMachines } from '../machines';
-import { useEngine } from '../useEngine';
+import { useMachinesOptional } from '../machines';
+import { useNoteEditor } from '../notes/noteEditorContext';
+import { useEngineOptional } from '../useEngine';
 
 /**
  * Floating media viewer for interactive 3D exhibits and 3D model attachments.
@@ -22,10 +23,11 @@ import { useEngine } from '../useEngine';
  */
 /** While media is open, suspend the body scene and pause the cardiac timeline; restore on close. */
 function useSuspendBody(open: boolean) {
-  const engine = useEngine();
-  const { playback } = useMachines();
+  const engine = useEngineOptional();
+  const machines = useMachinesOptional();
   useEffect(() => {
-    if (!open) return;
+    if (!open || !engine || !machines) return; // no 3D body behind us (e.g. hub notes page)
+    const { playback } = machines;
     const wasPlaying = playback.getSnapshot().matches('playing');
     playback.send({ type: 'PAUSE' });
     engine.suspend();
@@ -33,12 +35,12 @@ function useSuspendBody(open: boolean) {
       engine.resume();
       if (wasPlaying) playback.send({ type: 'PLAY' });
     };
-  }, [open, engine, playback]);
+  }, [open, engine, machines]);
 }
 
 export function MediaViewer() {
   const [view, setView] = useAtom(mediaViewAtom);
-  const { noteEditor } = useMachines();
+  const noteEditor = useNoteEditor();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<MiniViewer | null>(null);
   const [params, setParams] = useState<ExhibitParam[]>([]);

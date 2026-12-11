@@ -7,13 +7,14 @@ import { cn } from '@/lib/utils';
 import { StudyView } from './InfoPanel';
 import { NotesBrowser } from './notes/NotesBrowser';
 import { NoteEditor } from './notes/NoteEditor';
-import { useMachines } from './machines';
 
 /** Right column: reference study notes vs. the user's personal notes. */
+import { useNoteEditor } from './notes/noteEditorContext';
+
 export function RightPanel() {
   const [tab, setTab] = useAtom(rightTabAtom);
   const setRightOpen = useSetAtom(rightPanelOpenAtom);
-  const { noteEditor } = useMachines();
+  const noteEditor = useNoteEditor();
   const editing = useSelector(noteEditor, (s) => !s.matches('closed'));
   useEffect(() => {
     if (editing) setTab('notes');

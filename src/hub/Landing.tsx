@@ -12,6 +12,11 @@ import { allTags, resolveModuleId, resolveSubjectId, filterModules, moduleLevels
 import { BANDS, LEVELS } from './model/levels';
 import { navigate } from './router';
 import { BackupMenu } from '@/app/notes/BackupMenu';
+import { useAllNotes } from '@/app/notes/useNotes';
+import { noteModule } from '@/app/notes/useOpenInModule';
+import { notesFilterAtom } from '@/core/state/atoms';
+import { NotebookPen } from 'lucide-react';
+import { useSetAtom } from 'jotai';
 import { HUB_NAME, hubFavoritesAtom, hubFavoritesOnlyAtom, hubLevelAtom, hubSortAtom, hubStatusAtom, hubSubjectAtom, hubTagAtom, hubViewAtom } from './state';
 
 const TAGS = allTags(MODULES);
@@ -50,6 +55,15 @@ export function Landing() {
       ),
     [level, subject, text, status, tag, favOnly, favorites, sort],
   );
+  const allNotes = useAllNotes();
+  const noteCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of allNotes ?? []) {
+      const id = noteModule(n)?.id;
+      if (id) m.set(id, (m.get(id) ?? 0) + 1);
+    }
+    return m;
+  }, [allNotes]);
   const grouped = sort === 'subject';
   const groups = grouped
     ? SUBJECTS.map((s) => ({ s, items: modules.filter((m) => m.subject === s.id) })).filter((g) => g.items.length)
@@ -202,7 +216,12 @@ export function Landing() {
               <div className={view === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-2'}>
                 {items.map((m) => {
                   const subj = SUBJECTS.find((x) => x.id === m.subject)!;
-                  return view === 'grid' ? <ModuleCard key={m.id} module={m} color={subj.color} /> : <ModuleRow key={m.id} module={m} color={subj.color} subject={subj.name} />;
+                  const notes = noteCounts.get(m.id) ?? 0;
+                  return view === 'grid' ? (
+                    <ModuleCard key={m.id} module={m} color={subj.color} notes={notes} />
+                  ) : (
+                    <ModuleRow key={m.id} module={m} color={subj.color} subject={subj.name} notes={notes} />
+                  );
                 })}
               </div>
             </section>
@@ -217,7 +236,7 @@ export function Landing() {
   );
 }
 
-function ModuleCard({ module: m, color }: { module: LearningModule; color: string }) {
+function ModuleCard({ module: m, color, notes }: { module: LearningModule; color: string; notes: number }) {
   const available = m.status === 'available';
   return (
     <article
@@ -243,6 +262,7 @@ function ModuleCard({ module: m, color }: { module: LearningModule; color: strin
             {t}
           </Badge>
         ))}
+        <NotesCount moduleId={m.id} count={notes} />
       </div>
       {available && (
         <Button className="mt-4 w-fit" size="sm" onClick={(e) => (e.stopPropagation(), m.route && navigate(m.route))}>
@@ -285,7 +305,7 @@ function FavoriteButton({ id }: { id: string }) {
   );
 }
 
-function ModuleRow({ module: m, color, subject }: { module: LearningModule; color: string; subject: string }) {
+function ModuleRow({ module: m, color, subject, notes }: { module: LearningModule; color: string; subject: string; notes: number }) {
   const available = m.status === 'available';
   const favs = useAtomValue(hubFavoritesAtom);
   return (
@@ -307,6 +327,7 @@ function ModuleRow({ module: m, color, subject }: { module: LearningModule; colo
       <Badge variant="secondary" className="hidden shrink-0 gap-1 sm:flex">
         <GraduationCap className="size-3" /> {moduleLevelsLabel(m)}
       </Badge>
+      <NotesCount moduleId={m.id} count={notes} />
       <FavoriteButton id={m.id} />
       {available && (
         <Button size="sm" variant="secondary" className="h-8" onClick={(e) => (e.stopPropagation(), m.route && navigate(m.route))}>
@@ -314,5 +335,24 @@ function ModuleRow({ module: m, color, subject }: { module: LearningModule; colo
         </Button>
       )}
     </article>
+  );
+}
+
+/** "3 notes" chip: opens My notes filtered to this module. Hidden when there are none. */
+function NotesCount({ moduleId, count }: { moduleId: string; count: number }) {
+  const setFilter = useSetAtom(notesFilterAtom);
+  if (!count) return null;
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        setFilter((f) => ({ ...f, module: moduleId }));
+        navigate('/notes');
+      }}
+      className="flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+      title="Open my notes for this module"
+    >
+      <NotebookPen className="size-3" /> {count} note{count === 1 ? '' : 's'}
+    </button>
   );
 }

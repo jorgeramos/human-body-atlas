@@ -1,18 +1,16 @@
 import { useMemo, useRef } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
-import { Download, Image, Paperclip, Plus, Search, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Download, Image, Paperclip, Plus, Search, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dateRange, facets, filterNotes, groupByDay, SOURCE_KINDS, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
 import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
-import { findModule, resolveModuleId } from '@/hub/model/catalog';
+import { MODULES as HUB_MODULES, resolveModuleId, SUBJECTS } from '@/hub/model/catalog';
 import type { backupStatus } from '@/core/model/notes';
 import { useBackup } from './useBackup';
 import { cn } from '@/lib/utils';
-import { useEngine } from '../useEngine';
-import { useMachines } from '../machines';
 import { useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
 
 const DATES: { id: DatePreset; label: string }[] = [
@@ -28,8 +26,11 @@ const dayLabel = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
 
 /** Personal notes: search and filter by text, date, topic, module, label, source, linked feature. */
+import { useNoteEditor } from './noteEditorContext';
+import { noteModule, useOpenInModule } from './useOpenInModule';
+
 export function NotesBrowser() {
-  const { noteEditor } = useMachines();
+  const noteEditor = useNoteEditor();
   const notes = useAllNotes();
   const [f, setF] = useAtom(notesFilterAtom);
   const selected = useAtomValue(selectedAtom);
@@ -74,6 +75,21 @@ export function NotesBrowser() {
             <Plus className="size-3.5" /> New
           </Button>
         </div>
+        <Select value={f.module || ANY} onValueChange={(v) => setF({ ...f, module: v === ANY ? '' : v })}>
+          <SelectTrigger size="sm" className="h-7 w-full text-xs">
+            <SelectValue placeholder="Module" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY} className="text-xs">
+              All subjects & modules
+            </SelectItem>
+            {HUB_MODULES.filter((m) => m.status === 'available').map((m) => (
+              <SelectItem key={m.id} value={m.id} className="text-xs">
+                {SUBJECTS.find((x) => x.id === m.subject)?.name} › {m.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="grid grid-cols-3 gap-1.5">
           <Select value={f.date} onValueChange={(v) => setF({ ...f, date: v as DatePreset })}>
             <SelectTrigger size="sm" className="h-7 w-full text-xs">
@@ -209,8 +225,9 @@ function FilterChip({ active, children, ...rest }: { active: boolean; children: 
 }
 
 export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }) {
-  const engine = useEngine();
-  const { noteEditor } = useMachines();
+  const noteEditor = useNoteEditor();
+  const { inModule, openFeature, openModule } = useOpenInModule();
+  const mod = noteModule(n);
   const featureName = useFeatureName();
   return (
     <div
@@ -228,9 +245,21 @@ export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }
             {n.attachments.length}
           </span>
         )}
+        {!inModule && mod?.route && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              openModule(n);
+            }}
+            className="-my-0.5 flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/10"
+            title={`Open ${mod.title}`}
+          >
+            Open module <ArrowUpRight className="size-3" />
+          </button>
+        )}
       </div>
       <p className="mt-0.5 text-[11px] text-muted-foreground">
-        {[findModule(n.context?.module ?? '')?.title, n.topic, n.source && [n.source.title, n.source.detail].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
+        {[mod?.title, n.topic, n.source && [n.source.title, n.source.detail].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
       </p>
       {!compact && n.body && <p className="mt-1 line-clamp-2 text-muted-foreground">{n.body}</p>}
       {(n.features.length > 0 || n.tags.length > 0) && (
@@ -242,8 +271,7 @@ export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }
               className="cursor-pointer text-[10px]"
               onClick={(e) => {
                 e.stopPropagation();
-                engine.select(id);
-                engine.focus(id);
+                openFeature(id, n);
               }}
             >
               {featureName(id)}

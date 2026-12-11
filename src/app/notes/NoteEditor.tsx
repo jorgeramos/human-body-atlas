@@ -20,8 +20,9 @@ import {
 } from '@/core/model/notes';
 import { selectedAtom } from '@/core/state/atoms';
 import { cn } from '@/lib/utils';
-import { useEngine } from '../useEngine';
-import { useMachines } from '../machines';
+import { useEngineOptional } from '../useEngine';
+import { useOpenInModule } from './useOpenInModule';
+import { MODULES as HUB_MODULES, resolveModuleId, SUBJECTS } from '@/hub/model/catalog';
 import { DEFAULT_NOTE_CONTEXT, newId, notesRepo, useAllNotes, useFeatureName } from './useNotes';
 import { AttachmentView } from './Attachments';
 import { MODULES } from '@/modules/catalog';
@@ -32,6 +33,8 @@ interface Draft {
   title: string;
   body: string;
   topic: string;
+  /** Module id the note belongs to ('' = keep existing / default). */
+  module: string;
   studiedOn: string;
   sourceKind: SourceKind | '';
   sourceTitle: string;
@@ -43,13 +46,14 @@ interface Draft {
 
 const emptyDraft = (features: string[], attachments: Attachment[] = []): Draft => {
   const n = createNote({ features }, new Date(), newId);
-  return { title: '', body: '', topic: '', studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments };
+  return { title: '', body: '', topic: '', module: DEFAULT_NOTE_CONTEXT.module, studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments };
 };
 
 const fromNote = (n: Note): Draft => ({
   title: n.title,
   body: n.body,
   topic: n.topic,
+  module: n.context?.module ? resolveModuleId(n.context.module) : '',
   studiedOn: n.studiedOn,
   sourceKind: n.source?.kind ?? '',
   sourceTitle: n.source?.title ?? '',
@@ -60,10 +64,13 @@ const fromNote = (n: Note): Draft => ({
 });
 
 /** Personal note editor. Non-modal so structures can be linked by clicking them in 3D. */
+import { useNoteEditor } from './noteEditorContext';
+
 export function NoteEditor() {
-  const engine = useEngine();
+  const engine = useEngineOptional();
+  const { openFeature } = useOpenInModule();
   const store = useStore();
-  const { noteEditor } = useMachines();
+  const noteEditor = useNoteEditor();
   const { noteId, initialFeatures, initialAttachments, session } = useSelector(noteEditor, (s) => s.context);
   const linking = useSelector(noteEditor, (s) => s.matches({ editing: 'linking' }));
   const notes = useAllNotes();
@@ -107,6 +114,7 @@ export function NoteEditor() {
   const featureMatches = useMemo(() => {
     const q = featureQuery.trim().toLowerCase();
     if (q.length < 2) return [];
+    if (!engine) return [];
     return engine
       .allNodes()
       .filter((n) => n.name.toLowerCase().includes(q) && !draft.features.includes(n.id))
@@ -142,8 +150,8 @@ export function NoteEditor() {
       title: draft.title,
       body: draft.body,
       topic: draft.topic,
-      // New notes belong to the module they're written in; edits keep the note's context.
-      context: existing?.context ?? DEFAULT_NOTE_CONTEXT,
+      // Context = permanent module id chosen in the editor (defaults to the module being studied).
+      context: draft.module ? { module: draft.module } : (existing?.context ?? DEFAULT_NOTE_CONTEXT),
       studiedOn: draft.studiedOn,
       source: draft.sourceKind || draft.sourceTitle ? { kind: draft.sourceKind || 'other', title: draft.sourceTitle, detail: draft.sourceDetail || undefined } : undefined,
       tags: tagInput ? [...draft.tags, tagInput] : draft.tags,
@@ -181,6 +189,20 @@ export function NoteEditor() {
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
         <Input value={draft.title} onChange={(e) => set('title', e.target.value)} placeholder="Title" className="h-8 text-sm font-medium" autoFocus />
+        <Field label="Belongs to">
+          <Select value={draft.module || DEFAULT_NOTE_CONTEXT.module} onValueChange={(v) => set('module', v)}>
+            <SelectTrigger size="sm" className="h-8 w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {HUB_MODULES.filter((m) => m.status === 'available').map((m) => (
+                <SelectItem key={m.id} value={m.id} className="text-xs">
+                  {SUBJECTS.find((x) => x.id === m.subject)?.name} › {m.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Studied on">
             <Input type="date" value={draft.studiedOn} onChange={(e) => set('studiedOn', e.target.value)} className="h-8 text-xs" />
@@ -217,7 +239,7 @@ export function NoteEditor() {
           <div className="flex flex-wrap gap-1">
             {draft.features.map((f) => (
               <Badge key={f} variant="secondary" className="gap-1 pr-1">
-                <button onClick={() => { engine.select(f); engine.focus(f); }} className="hover:underline">
+                <button onClick={() => openFeature(f, { context: draft.module ? { module: draft.module } : existing?.context, features: draft.features })} className="hover:underline" title={engine ? 'Show in 3D' : 'Open in the module and zoom to it'}>
                   {featureName(f)}
                 </button>
                 <button onClick={() => set('features', draft.features.filter((x) => x !== f))} aria-label="Unlink">
@@ -227,6 +249,9 @@ export function NoteEditor() {
             ))}
             {draft.features.length === 0 && <span className="text-muted-foreground">None yet</span>}
           </div>
+          {!engine && <p className="mt-2 text-[11px] text-muted-foreground">Open the module to link more structures by clicking them in 3D.</p>}
+          {engine && (
+          <>
           <div className="mt-2 flex gap-1.5">
             <Button
               size="sm"
@@ -268,6 +293,8 @@ export function NoteEditor() {
               </div>
             )}
           </div>
+          </>
+          )}
         </Field>
 
         <Field label="Labels">

@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react';
-import { useSetAtom } from 'jotai';
 import { Download, NotebookPen, ShieldCheck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { rightPanelOpenAtom, rightTabAtom } from '@/core/state/atoms';
 import { cn } from '@/lib/utils';
 import { navigate } from '@/hub/router';
 import { useBackup } from './useBackup';
 
-const NOTES_ROUTE = '/anatomy/cardiovascular';
+const NOTES_ROUTE = '/notes';
 
 /**
  * Global "My notes" menu (landing page + app toolbars): count, backup status,
@@ -16,8 +14,6 @@ const NOTES_ROUTE = '/anatomy/cardiovascular';
  */
 export function BackupMenu({ compact }: { compact?: boolean }) {
   const { count, lastExport, status, persisted, exportNow, importFile, byModule } = useBackup();
-  const setTab = useSetAtom(rightTabAtom);
-  const setRightOpen = useSetAtom(rightPanelOpenAtom);
   const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const due = status === 'never' || status === 'stale';
@@ -77,11 +73,7 @@ export function BackupMenu({ compact }: { compact?: boolean }) {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => {
-              setTab('notes');
-              setRightOpen(true);
-              navigate(NOTES_ROUTE);
-            }}
+            onSelect={() => navigate(NOTES_ROUTE)}
           >
             <NotebookPen className="size-4" /> Open my notes
           </DropdownMenuItem>

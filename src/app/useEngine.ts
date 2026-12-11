@@ -11,6 +11,11 @@ export function useEngine(): Engine {
   return e;
 }
 
+/** Engine if rendered inside a 3D module, else null (e.g. the hub notes page). */
+export function useEngineOptional(): Engine | null {
+  return useContext(EngineContext);
+}
+
 export function useCardio(): CardioRuntime {
   const c = useContext(CardioContext);
   if (!c) throw new Error('useCardio outside CardioContext');

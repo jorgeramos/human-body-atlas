@@ -4,7 +4,7 @@ import { MODULE_IDS, noteContext } from '@/hub/model/catalog';
 import type { Note } from '@/core/model/notes';
 import { findNode, subtreeIds } from '@/core/model/tree';
 import { structureForNode } from '@/modules/catalog';
-import { useEngine } from '../useEngine';
+import { useEngineOptional } from '../useEngine';
 import { prettyName } from '@/core/render/engine';
 
 /** App-wide notes repository (IndexedDB). */
@@ -22,10 +22,11 @@ export function useAllNotes(): Note[] | undefined {
   return notes;
 }
 
-/** Display name for a linked feature id. */
+/** Display name for a linked feature id (works outside a 3D module too). */
 export function useFeatureName() {
-  const engine = useEngine();
+  const engine = useEngineOptional();
   return (id: string) => {
+    if (!engine) return structureForNode(id)?.name ?? prettyName(id);
     const info = engine.nodeInfo(id);
     if (!info) return `${structureForNode(id)?.name ?? prettyName(id)} (not on this body)`;
     const s = structureForNode(id, [...info.path].reverse().map((p) => p.id));
@@ -35,10 +36,10 @@ export function useFeatureName() {
 
 /** Feature ids that count as "this feature" for filtering: the node and its subtree. */
 export function useFeatureExpander() {
-  const engine = useEngine();
+  const engine = useEngineOptional();
   return useMemo(
     () => (id: string) => {
-      const n = findNode(engine.tree, id);
+      const n = engine ? findNode(engine.tree, id) : undefined;
       return n ? subtreeIds(n) : [id];
     },
     [engine],

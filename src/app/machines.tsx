@@ -3,14 +3,13 @@ import { useActorRef } from '@xstate/react';
 import type { ActorRefFrom } from 'xstate';
 import { isolateMachine } from '@/core/logic/isolate-machine';
 import { playbackMachine } from '@/core/logic/playback-machine';
-import { noteEditorMachine } from '@/core/logic/note-editor-machine';
 import type { CameraPose } from '@/core/render/engine';
 import { useCardio, useEngine } from './useEngine';
+import { NoteEditorProvider } from './notes/noteEditorContext';
 
 interface Machines {
   isolate: ActorRefFrom<typeof isolateMachine>;
   playback: ActorRefFrom<typeof playbackMachine>;
-  noteEditor: ActorRefFrom<typeof noteEditorMachine>;
 }
 
 const MachinesContext = createContext<Machines | null>(null);
@@ -46,8 +45,16 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.unsubscribe();
   }, [playback, cardio]);
-  const noteEditor = useActorRef(noteEditorMachine);
-  return <MachinesContext.Provider value={{ isolate, playback, noteEditor }}>{children}</MachinesContext.Provider>;
+  return (
+    <MachinesContext.Provider value={{ isolate, playback }}>
+      <NoteEditorProvider>{children}</NoteEditorProvider>
+    </MachinesContext.Provider>
+  );
+}
+
+/** Module machines if inside a 3D module app, else null. */
+export function useMachinesOptional(): Machines | null {
+  return useContext(MachinesContext);
 }
 
 export function useMachines(): Machines {

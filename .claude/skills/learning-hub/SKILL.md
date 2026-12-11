@@ -52,6 +52,11 @@ be separate modules (or profile/level-limited content inside an app), not one mo
 
 ## Conventions
 - Pure model code (`model/`, `content/`, `logic/`) has 100% test coverage; UI is verified in the browser.
+- Notes have a top-level home: `#/notes` (`src/hub/NotesPage.tsx`) browses/edits every note across
+  subjects & modules without loading any module. Entering a module is always explicit ("Open module",
+  or a linked structure → `pendingFocusAtom` + navigate; the module focuses it once ready). Shared
+  notes UI works with or without a 3D engine (`useEngineOptional`, `NoteEditorProvider`). Module
+  cards/rows show note counts that deep-link to `#/notes` filtered by module.
 - Personal data (notes) stays on-device unless/until a backend with auth is added. Backup must stay a
   one-click action: the global `BackupMenu` (`src/app/notes/BackupMenu.tsx`, shared `useBackup` hook)
   appears in the landing header and every app toolbar — new apps must include it. Keep the export

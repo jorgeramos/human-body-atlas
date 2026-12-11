@@ -7,13 +7,16 @@ import { appStore, themeAtom } from '@/core/state/atoms';
 import { Landing } from '@/hub/Landing';
 import { HUB_NAME } from '@/hub/state';
 import { useHashRoute } from '@/hub/router';
-import { MODULES } from '@/hub/model/catalog';
+import { MODULES, resolveRoute } from '@/hub/model/catalog';
 
 // Each learning app is code-split: the landing page never downloads Three.js.
 const AnatomyAtlas = lazy(() => import('@/app/App').then((m) => ({ default: m.App })));
 
+const NotesPage = lazy(() => import('@/hub/NotesPage').then((m) => ({ default: m.NotesPage })));
+
 const APPS: Record<string, React.ComponentType> = {
   '/anatomy/cardiovascular': AnatomyAtlas,
+  '/notes': NotesPage,
 };
 
 function ThemeSync() {
@@ -26,11 +29,12 @@ function ThemeSync() {
 
 function Root() {
   const route = useHashRoute();
-  const App = APPS[route];
-  const mod = MODULES.find((m) => m.route === route);
+  const resolved = resolveRoute(route);
+  const App = APPS[resolved];
+  const mod = MODULES.find((m) => m.route === resolved);
   useEffect(() => {
-    document.title = mod ? `${mod.title} · ${HUB_NAME}` : HUB_NAME;
-  }, [mod]);
+    document.title = mod ? `${mod.title} · ${HUB_NAME}` : resolved === '/notes' ? `My notes · ${HUB_NAME}` : HUB_NAME;
+  }, [mod, resolved]);
   return (
     <>
       <ThemeSync />
