@@ -26,6 +26,9 @@ export const hoveredAtom = atom<string | null>(null);
 export const heartRateAtom = atomWithStorage<number>('hb.cycle.hr', 75, undefined, opts);
 export const cycleSpeedAtom = atomWithStorage<number>('hb.cycle.speed', 0.5, undefined, opts);
 
+// ── Heart wall section: 0 = layers together, 1 = fully separated
+export const wallExplodeAtom = atomWithStorage<number>('hb.wall.explode', 0.35, undefined, opts);
+
 // ── Panels
 export type RightTab = 'study' | 'notes';
 export const rightTabAtom = atomWithStorage<RightTab>('hb.rightTab', 'study', undefined, opts);

@@ -28,11 +28,12 @@ export function App() {
   useEffect(() => {
     const engine = new Engine(hostRef.current!, appStore);
     let cancelled = false;
+    let cardio: CardioRuntime | null = null;
     engine
       .load(MODELS)
       .then(() => {
         if (cancelled) return;
-        const cardio = new CardioRuntime(engine);
+        cardio = new CardioRuntime(engine);
         setReady({ engine, cardio });
       })
       .catch((err: unknown) => {
@@ -41,6 +42,7 @@ export function App() {
       });
     return () => {
       cancelled = true;
+      cardio?.dispose();
       engine.dispose();
     };
   }, []);

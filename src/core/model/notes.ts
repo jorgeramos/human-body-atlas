@@ -108,7 +108,8 @@ export function updateNote(note: Note, patch: Partial<Omit<Note, 'id' | 'created
 
 export function attachmentKind(mime: string | undefined, name: string): AttachmentKind {
   const m = (mime ?? '').toLowerCase();
-  const ext = name.toLowerCase().split('.').pop() ?? '';
+  const lower = name.toLowerCase();
+  const ext = lower.slice(lower.lastIndexOf('.') + 1);
   if (m.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic'].includes(ext)) return 'image';
   if (m.startsWith('audio/') || ['mp3', 'm4a', 'wav', 'ogg', 'aac'].includes(ext)) return 'audio';
   if (m.startsWith('video/') || ['mp4', 'mov', 'webm', 'mkv'].includes(ext)) return 'video';

@@ -151,6 +151,126 @@ export const CV_STRUCTURES: StructureDef[] = [
       'Papillary muscle rupture (typically posteromedial, ~3–5 days after inferior MI) causes acute mitral regurgitation and pulmonary oedema.',
     ],
   },
+  // ───────────── Heart wall layers ─────────────
+  {
+    id: 'cv.heart-wall',
+    name: 'Heart wall',
+    aka: ['layers of the heart wall', 'pericardium'],
+    layer: 'cv.wall',
+    category: 'Tissue layers',
+    region: 'Heart',
+    summary:
+      'From outside in: the pericardial sac (fibrous pericardium lined by the parietal serous layer), the pericardial cavity, then the wall proper — epicardium, myocardium and endocardium. Shown here as a magnified section of the left-ventricular wall (thicknesses exaggerated for clarity).',
+    facts: [
+      'Serous pericardium has two layers: parietal (lines the fibrous sac) and visceral (= epicardium), continuous at the great-vessel reflections.',
+      'Typical thickness: LV myocardium 8–12 mm, RV 3–5 mm, atria ~2 mm; endocardium < 0.1 mm.',
+      'Blood supply runs outside-in: epicardial coronaries → penetrating arteries → subendocardial plexus.',
+    ],
+    clinical: ['Disease is often classified by layer: pericarditis, myocarditis/cardiomyopathy, endocarditis.'],
+    label: true,
+  },
+  {
+    id: 'cv.fibrous-pericardium',
+    name: 'Fibrous pericardium',
+    layer: 'cv.wall',
+    category: 'Pericardium',
+    region: 'Heart',
+    summary:
+      'Tough, inelastic outer sac of dense connective tissue. It anchors the heart (fused with the central tendon of the diaphragm and the adventitia of the great vessels) and prevents acute overdistension.',
+    facts: [
+      'Attached to the sternum by sternopericardial ligaments.',
+      'Innervated by the phrenic nerves (C3–C5) — pericardial pain can be referred to the shoulder.',
+      'Its inelasticity explains why a rapid small effusion is more dangerous than a large slow one.',
+    ],
+    clinical: ['Constrictive pericarditis (fibrotic, often calcified, sac): impaired filling, Kussmaul sign, pericardial knock.'],
+  },
+  {
+    id: 'cv.parietal-pericardium',
+    name: 'Parietal serous pericardium',
+    aka: ['parietal layer of serous pericardium'],
+    layer: 'cv.wall',
+    category: 'Pericardium',
+    region: 'Heart',
+    summary:
+      'Mesothelial membrane lining the inside of the fibrous pericardium. It reflects around the roots of the great vessels to become the visceral layer (epicardium).',
+    facts: [
+      'The reflections create the transverse pericardial sinus (behind aorta and pulmonary trunk, in front of the SVC) and the oblique sinus (behind the left atrium).',
+      'Mesothelial cells secrete the lubricating pericardial fluid.',
+    ],
+    clinical: ['Surgeons pass a finger/clamp through the transverse sinus to ligate the aorta and pulmonary trunk during cardiac surgery.'],
+  },
+  {
+    id: 'cv.pericardial-cavity',
+    name: 'Pericardial cavity',
+    aka: ['pericardial space', 'pericardial fluid'],
+    layer: 'cv.wall',
+    category: 'Pericardium',
+    region: 'Heart',
+    summary:
+      'Potential space between the parietal and visceral serous layers containing ~15–50 mL of serous fluid, which lets the beating heart glide with minimal friction.',
+    facts: ['Normal pericardial pressure is about equal to intrapleural pressure (slightly negative).'],
+    clinical: [
+      'Cardiac tamponade: fluid compresses the heart → Beck triad (hypotension, raised JVP, muffled heart sounds), pulsus paradoxus, electrical alternans; treat with pericardiocentesis (subxiphoid approach).',
+      'Pericarditis: sharp pleuritic chest pain relieved by sitting forward, friction rub, diffuse ST elevation with PR depression.',
+    ],
+  },
+  {
+    id: 'cv.epicardium',
+    name: 'Epicardium',
+    aka: ['visceral pericardium', 'visceral layer of serous pericardium'],
+    layer: 'cv.wall',
+    category: 'Heart wall',
+    region: 'Heart',
+    summary:
+      'Outer layer of the heart wall: the visceral serous pericardium (mesothelium over loose connective tissue) plus subepicardial fat. The coronary arteries, cardiac veins and autonomic nerves run within it.',
+    facts: [
+      'Epicardial fat is thickest in the AV and interventricular grooves, cushioning the coronary vessels.',
+      'Coronary arteries are "epicardial" vessels; their penetrating branches feed the myocardium from outside in.',
+    ],
+    clinical: [
+      'Atherosclerosis affects the epicardial coronaries; stents and CABG grafts are placed at this level.',
+      'Increased epicardial fat is associated with coronary artery disease and atrial fibrillation.',
+    ],
+  },
+  {
+    id: 'cv.myocardium',
+    name: 'Myocardium',
+    aka: ['cardiac muscle'],
+    layer: 'cv.wall',
+    category: 'Heart wall',
+    region: 'Heart',
+    summary:
+      'The thick contractile middle layer of striated cardiac muscle. Branching cardiomyocytes, each with one or two central nuclei, are joined end-to-end by intercalated discs, so the muscle contracts as a functional syncytium.',
+    facts: [
+      'Intercalated discs contain gap junctions (electrical coupling) and desmosomes/fascia adherens (mechanical coupling).',
+      'Fibres are arranged helically — right-handed in the subendocardium, left-handed in the subepicardium — producing a wringing/twisting contraction.',
+      'Highly aerobic: abundant mitochondria (~30% of cell volume); relies on continuous O₂ supply.',
+      'Cardiomyocytes are essentially post-mitotic — damage heals by fibrosis (scar).',
+    ],
+    clinical: [
+      'Myocardial infarction: transmural (STEMI) vs subendocardial (NSTEMI); troponin I/T released from necrotic myocytes.',
+      'Myocarditis (often viral, e.g. Coxsackie B) can cause heart failure or arrhythmia in young patients.',
+      'Cardiomyopathies: dilated, hypertrophic, restrictive.',
+    ],
+  },
+  {
+    id: 'cv.endocardium',
+    name: 'Endocardium',
+    layer: 'cv.wall',
+    category: 'Heart wall',
+    region: 'Heart',
+    summary:
+      'Thin inner lining of the chambers and valves: endothelium on a subendothelial connective-tissue layer. It is continuous with the endothelium of the great vessels. The subendocardial layer carries the Purkinje fibres.',
+    facts: [
+      'Covers the trabeculae carneae, papillary muscles and both surfaces of the valve leaflets.',
+      'Valve cusps are folds of endocardium around a dense connective-tissue core — they are avascular.',
+      'The subendocardium is the region farthest from the epicardial coronaries — the "last meadow" of perfusion.',
+    ],
+    clinical: [
+      'Infective endocarditis: vegetations on valves (S. aureus in IV drug users / acute; viridans streptococci on damaged valves / subacute) — fever + new murmur, Janeway lesions, Osler nodes, Roth spots.',
+      'Subendocardial ischaemia occurs first in demand ischaemia (stable angina, stress test → ST depression).',
+    ],
+  },
   // ───────────── Valves ─────────────
   {
     id: 'cv.tricuspid-valve',

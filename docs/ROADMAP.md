@@ -3,6 +3,7 @@
 ## Done — v0.1 Cardiovascular
 - HRA heart (chambers, valves, septum, papillary muscles), 104 named vessels, skin outline, lungs (context)
 - Schematic neck & limb vessels; conduction system (SA → AV → His → bundles/Purkinje)
+- Heart wall layers: magnified LV wall section (fibrous & parietal pericardium, cavity, epicardium, myocardium, endocardium) with separation slider
 - Blood-flow particles (pulsatile arterial, steady venous, intracardiac inflow/outflow)
 - Cardiac cycle: 7 phases, Wiggers diagram, valves, heart-rate dependence, phase stepping
 - Component browser (nested), hotspots, isolate toggle, dark/light theme

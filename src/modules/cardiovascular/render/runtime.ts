@@ -5,7 +5,8 @@ import { curveThrough, taperedTube } from '../../../core/render/geometry';
 import { PALETTE, tissue } from '../../../core/render/materials';
 import type { TreeNode } from '../../../core/model/tree';
 import type { Vec3 } from '../../../core/model/types';
-import { hiddenAtom, heartRateAtom, cycleSpeedAtom } from '../../../core/state/atoms';
+import { hiddenAtom, heartRateAtom, cycleSpeedAtom, wallExplodeAtom } from '../../../core/state/atoms';
+import { buildHeartWall, type HeartWallHandle } from './heart-wall';
 import { isVisible, parentIndex } from '../../../core/model/tree';
 import centerlinesJson from '../data/centerlines.json';
 import { orientAll, vesselKind, vesselOxygenation } from '../logic/flow-paths';
@@ -63,6 +64,8 @@ export class CardioRuntime {
   private centerlines: Record<string, Vec3[]>;
   private radii: Record<string, number> = {};
   private parents = new Map<string, string | null>();
+  /** Magnified heart-wall section (inset). */
+  wall!: HeartWallHandle;
 
   constructor(private readonly engine: Engine) {
     this.timing = timingFor(engine.store.get(heartRateAtom));
@@ -75,20 +78,30 @@ export class CardioRuntime {
     this.centerlines = orientAll(pts);
     this.buildLimbVessels();
     this.buildConduction();
+    this.wall = buildHeartWall(engine, CHAMBERS.lv);
+    this.wall.setExplode(engine.store.get(wallExplodeAtom));
+    this.unsubs.push(engine.store.sub(wallExplodeAtom, () => this.wall.setExplode(engine.store.get(wallExplodeAtom))));
     this.buildFlow();
     this.buildPulsing();
     this.parents = parentIndex(engine.tree);
 
-    engine.store.sub(heartRateAtom, () => {
+    this.unsubs.push(engine.store.sub(heartRateAtom, () => {
       const hr = engine.store.get(heartRateAtom);
       const phase = this.phase();
       this.timing = timingFor(hr);
       // Keep the same relative position in the cycle.
       this.time = this.timing.starts[phase.index]! + phase.progress * this.timing.durations[phase.index]!;
-    });
-    engine.store.sub(hiddenAtom, () => this.applyFlowTransparency());
+    }));
+    this.unsubs.push(engine.store.sub(hiddenAtom, () => this.applyFlowTransparency()));
     this.applyFlowTransparency();
     engine.onFrame((dt) => this.update(dt));
+  }
+
+  private unsubs: (() => void)[] = [];
+
+  dispose(): void {
+    this.unsubs.forEach((u) => u());
+    this.unsubs = [];
   }
 
   phase(): PhaseAt {

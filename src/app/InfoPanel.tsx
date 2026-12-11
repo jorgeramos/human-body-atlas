@@ -3,7 +3,9 @@ import { useSelector } from '@xstate/react';
 import { EyeOff, Focus, ScanSearch, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { selectedAtom } from '@/core/state/atoms';
+import { selectedAtom, wallExplodeAtom } from '@/core/state/atoms';
+import { useAtom } from 'jotai';
+import { Slider } from '@/components/ui/slider';
 import { structureById, structureForNode } from '@/modules/catalog';
 import { cn } from '@/lib/utils';
 import { useEngine } from './useEngine';
@@ -90,6 +92,7 @@ export function StudyView() {
               {o2 && <Badge className={cn('border-0', o2[1])}>{o2[0]}</Badge>}
             </div>
             {structure.aka?.length ? <p className="text-muted-foreground">Also: {structure.aka.join(', ')}</p> : null}
+            {(node.id === 'cv.wall' || node.id.startsWith('cv.proc.wall')) && <WallControls />}
             <p>{structure.summary}</p>
             <Section title="High-yield facts" items={structure.facts} />
             {structure.clinical && <Section title="Clinical correlations" items={structure.clinical} accent />}
@@ -143,6 +146,21 @@ function MyNotesOn({ nodeId }: { nodeId: string }) {
           <NoteCard key={n.id} note={n} compact />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Separate the magnified heart-wall layers. */
+function WallControls() {
+  const [explode, setExplode] = useAtom(wallExplodeAtom);
+  return (
+    <div className="rounded-lg border bg-background/40 p-2">
+      <div className="mb-1.5 flex items-center justify-between">
+        <span className="font-medium">Separate layers</span>
+        <span className="text-muted-foreground tabular-nums">{Math.round(explode * 100)}%</span>
+      </div>
+      <Slider min={0} max={1} step={0.01} value={[explode]} onValueChange={([v]) => setExplode(v!)} />
+      <p className="mt-1.5 text-[11px] text-muted-foreground">Magnified section of the left-ventricular wall — thicknesses exaggerated (real LV wall ≈ 1 cm).</p>
     </div>
   );
 }

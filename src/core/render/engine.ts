@@ -246,8 +246,10 @@ export class Engine {
     div.addEventListener('mouseenter', () => this.hover(e.node.id));
     div.addEventListener('mouseleave', () => this.hover(null));
     const label = new CSS2DObject(div);
-    label.position.copy(this.surfacePoint(e));
-    this.world.add(label);
+    // Parent to the structure so the hotspot follows its transforms (pulsing, exploded layers…).
+    e.object.updateMatrixWorld(true);
+    label.position.copy(e.object.worldToLocal(this.surfacePoint(e)));
+    e.object.add(label);
     return label;
   }
 

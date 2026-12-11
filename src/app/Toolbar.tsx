@@ -1,11 +1,11 @@
 import { useAtom } from 'jotai';
-import { Activity, Heart, Moon, PersonStanding, Sun, Tag } from 'lucide-react';
+import { Activity, Heart, Layers, Moon, PersonStanding, Sun, Tag } from 'lucide-react';
 import { Vector3 } from 'three';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { cyclePanelOpenAtom, labelsAtom, themeAtom } from '@/core/state/atoms';
 import { CARDIOVASCULAR } from '@/modules/cardiovascular/content';
-import { useEngine } from './useEngine';
+import { useCardio, useEngine } from './useEngine';
 import { useMachines } from './machines';
 
 const view = (id: string) => CARDIOVASCULAR.views.find((v) => v.id === id)!;
@@ -13,6 +13,7 @@ const view = (id: string) => CARDIOVASCULAR.views.find((v) => v.id === id)!;
 export function Toolbar() {
   const engine = useEngine();
   const { isolate } = useMachines();
+  const cardio = useCardio();
   const [theme, setTheme] = useAtom(themeAtom);
   const [labels, setLabels] = useAtom(labelsAtom);
   const [cycleOpen, setCycleOpen] = useAtom(cyclePanelOpenAtom);
@@ -32,6 +33,20 @@ export function Toolbar() {
       </Button>
       <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => go('heart-posterior')}>
         Posterior
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-8 text-xs"
+        onClick={() => {
+          isolate.send({ type: 'EXIT' });
+          engine.setVisible('cv.wall', true);
+          engine.select('cv.wall');
+          const v = cardio.wall.view();
+          engine.flyTo(v.position, v.target);
+        }}
+      >
+        <Layers className="size-4" /> Heart wall
       </Button>
       <Separator orientation="vertical" className="mx-1 h-5" />
       <Button size="sm" variant={labels ? 'secondary' : 'ghost'} className="h-8 text-xs" onClick={() => setLabels(!labels)}>
