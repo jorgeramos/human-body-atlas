@@ -46,6 +46,12 @@ export function validateContent(c: ModuleContent, external: ReadonlySet<string> 
       }
     });
   }
+  for (const m of c.media ?? []) {
+    if (!m.id.startsWith(prefix)) errors.push(`media "${m.id}" must start with "${prefix}"`);
+    if (m.kind === 'scene3d' && !m.sceneId) errors.push(`media "${m.id}" is scene3d without sceneId`);
+    if (m.kind !== 'scene3d' && !m.url) errors.push(`media "${m.id}" needs a url`);
+    for (const sid of m.structures) if (!known(sid)) errors.push(`media "${m.id}" references unknown "${sid}"`);
+  }
   c.questions.forEach((q, i) => {
     if (q.answerIndex < 0 || q.answerIndex >= q.choices.length) errors.push(`question ${i} answerIndex out of range`);
     if (new Set(q.choices).size !== q.choices.length) errors.push(`question ${i} has duplicate choices`);

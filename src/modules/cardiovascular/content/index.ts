@@ -64,6 +64,29 @@ Colour convention: red = oxygenated, blue = deoxygenated, purple = hepatic porta
       ],
     },
   ],
+  media: [
+    {
+      id: 'cv.media.heart-wall',
+      kind: 'scene3d',
+      sceneId: 'cv.heart-wall',
+      title: 'Layers of the heart wall',
+      caption:
+        'Magnified section of the left-ventricular wall, from the fibrous pericardium to the endocardium. Click a layer for notes; separate the layers with the slider. Thicknesses exaggerated (real LV wall ≈ 1 cm).',
+      structures: [
+        'cv.heart',
+        'cv.left-ventricle',
+        'cv.right-ventricle',
+        'cv.heart-wall',
+        'cv.fibrous-pericardium',
+        'cv.parietal-pericardium',
+        'cv.pericardial-cavity',
+        'cv.epicardium',
+        'cv.myocardium',
+        'cv.endocardium',
+        'cv.lad',
+      ],
+    },
+  ],
   questions: [
     {
       prompt: 'During which phase of the cardiac cycle are all four valves closed while ventricular pressure rises?',

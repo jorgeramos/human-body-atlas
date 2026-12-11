@@ -47,6 +47,12 @@ never in atoms or localStorage.
   (pulmonary arteries blue, veins red) — keep it that way.
 - **Flow direction**: centerlines/curves are ordered upstream → downstream. For HRA vessels add a rule
   in `logic/flow-paths.ts#FLOW_RULES` (arteries `from-vessels` parent; veins `to-vessels` drain).
+- **The body scene shows only anatomy in place.** Supplemental material (magnified sections,
+  histology, exploded/schematic models, diagrams) is **media**, never added to the body scene:
+  build it as an *interactive 3D exhibit* (`core/render/exhibit.ts` contract, registered in
+  `src/modules/exhibits.ts`, referenced by a `scene3d` `MediaItem` in the module's `content.media`).
+  It opens in the floating media viewer (`src/app/media/MediaViewer.tsx`, own renderer/camera via
+  `core/render/mini-viewer.ts`). Exhibit hotspot ids map to structures through the mesh-map.
 - **Reference content ≠ personal notes.** Reference study content is authored in `content/` and is
   read-only in the UI. The user's own notes (with media, labels, sources, linked features) are separate
   and stored in Dexie. Never mix them.
@@ -69,10 +75,14 @@ never in atoms or localStorage.
 5. **Runtime** — `<system>/render/runtime.ts`: add procedural geometry with `engine.addNode(parentId,
    treeNode, object3D)`, animate via `engine.onFrame`, read settings from atoms. Instantiate it in
    `src/app/App.tsx` after `engine.load`.
-6. **UI** — new panels go in `src/app/`, using shadcn components (`pnpm dlx shadcn@latest add <c>`)
+6. **Media** — images/video/audio/PDF/links and interactive 3D exhibits go in `content.media`
+   (`MediaItem`, linked to structure ids); exhibits live in `<system>/exhibits/*.ts` and return an
+   `Exhibit` (root, hotspots, view, optional params with `setParam`). They appear automatically in the
+   Study guide "Media" section of every linked structure and can be attached to personal notes.
+7. **UI** — new panels go in `src/app/`, using shadcn components (`pnpm dlx shadcn@latest add <c>`)
    and atoms/machines. Panels must have **fixed footprints**; long text scrolls inside its own
    container — never let a panel resize and shift the 3D viewport.
-7. **Tests** — mirror files under `tests/`; run `validateContent` on the new content.
+8. **Tests** — mirror files under `tests/`; run `validateContent` on the new content.
 
 ## 4. Study-content standard (medical-student level)
 

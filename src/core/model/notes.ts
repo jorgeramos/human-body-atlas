@@ -6,7 +6,8 @@
  * (de)serialisation. Persistence lives in core/storage.
  */
 
-export type AttachmentKind = 'image' | 'audio' | 'video' | 'pdf' | 'file' | 'link';
+/** `model3d` = user-supplied glTF/GLB file; `scene` = built-in interactive 3D exhibit. */
+export type AttachmentKind = 'image' | 'audio' | 'video' | 'pdf' | 'model3d' | 'scene' | 'file' | 'link';
 
 export interface Attachment {
   id: string;
@@ -18,6 +19,8 @@ export interface Attachment {
   url?: string;
   /** Key of the stored blob (media store) for file attachments. */
   mediaId?: string;
+  /** Built-in exhibit id (kind `scene`). */
+  sceneId?: string;
   createdAt: string;
 }
 
@@ -114,6 +117,7 @@ export function attachmentKind(mime: string | undefined, name: string): Attachme
   if (m.startsWith('audio/') || ['mp3', 'm4a', 'wav', 'ogg', 'aac'].includes(ext)) return 'audio';
   if (m.startsWith('video/') || ['mp4', 'mov', 'webm', 'mkv'].includes(ext)) return 'video';
   if (m === 'application/pdf' || ext === 'pdf') return 'pdf';
+  if (m.startsWith('model/gltf') || ['glb', 'gltf'].includes(ext)) return 'model3d';
   return 'file';
 }
 

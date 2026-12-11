@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Provider, useAtomValue } from 'jotai';
 import { cyclePanelOpenAtom } from '@/core/state/atoms';
 import { CyclePanel } from './CyclePanel';
+import { MediaViewer } from './media/MediaViewer';
 import { Engine } from '@/core/render/engine';
 import { appStore, themeAtom } from '@/core/state/atoms';
 import { MODELS } from '@/modules/models';
@@ -66,6 +67,7 @@ export function App() {
                 <Toolbar />
                 <RightPanel />
                 <CycleDock />
+                <MediaViewer />
               </MachinesProvider>
             </CardioContext.Provider>
           </EngineContext.Provider>

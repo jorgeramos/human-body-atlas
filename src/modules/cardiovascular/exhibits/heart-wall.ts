@@ -1,28 +1,19 @@
 import {
-  BufferGeometry,
   CanvasTexture,
   CapsuleGeometry,
-  EdgesGeometry,
   ExtrudeGeometry,
   Group,
-  Line,
-  LineBasicMaterial,
-  LineDashedMaterial,
-  LineSegments,
   Mesh,
   MeshPhysicalMaterial,
-  PlaneGeometry,
-  Quaternion,
   RepeatWrapping,
   Shape,
   SRGBColorSpace,
   Vector3,
 } from 'three';
-import type { Engine } from '../../../core/render/engine';
+import type { Exhibit } from '../../../core/render/exhibit';
 import { createRng } from '../../../core/model/random';
 import { curveThrough, taperedTube } from '../../../core/render/geometry';
 import { PALETTE } from '../../../core/render/materials';
-import type { TreeNode } from '../../../core/model/tree';
 import { wallBands, wallThickness, WALL_INNER_RADIUS, WALL_LAYERS } from '../logic/heart-wall';
 
 const HALF_ANGLE = 0.42; // radians of arc each side of the wedge centre
@@ -108,14 +99,8 @@ const mat = (color: string, opts: { map?: CanvasTexture; opacity?: number; emiss
     emissive: opts.emissive ?? '#000000',
   });
 
-export interface HeartWallHandle {
-  setExplode(explode: number): void;
-  /** Camera pose that frames the inset. */
-  view(): { position: Vector3; target: Vector3 };
-}
-
-/** Build the magnified heart-wall section beside the heart and register it with the engine. */
-export function buildHeartWall(engine: Engine, lvNodeId: string): HeartWallHandle {
+/** Interactive exhibit: magnified section of the left-ventricular wall. */
+export function heartWallExhibit(): Exhibit {
   const root = new Group();
   root.name = 'cv.wall';
   const inset = new Group();
@@ -151,55 +136,28 @@ export function buildHeartWall(engine: Engine, lvNodeId: string): HeartWallHandl
   for (let i = 0; i < 9; i++) {
     const ang = (rng() * 2 - 1) * HALF_ANGLE * 0.85;
     const cap = new Mesh(new CapsuleGeometry(0.0013 + rng() * 0.0008, DEPTH * (0.35 + rng() * 0.5), 4, 10), mat(endo.color));
-    const p = polar(R - 0.0006, ang, (rng() - 0.5) * DEPTH * 0.4);
-    cap.position.copy(p);
+    cap.position.copy(polar(R - 0.0006, ang, (rng() - 0.5) * DEPTH * 0.4));
     cap.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(Math.sin(rng() - 0.5) * 0.6, 0, 1).normalize());
     endoGroup.add(cap);
   }
   for (const ang of [-0.25, 0.05, 0.3]) endoGroup.add(along(R + endo.thickness + 0.0007, ang, 0.0005, PALETTE.nerve, '#806000'));
 
-  // Centre the wedge on the inset origin (radially).
-  for (const g of layerGroups.values()) g.position.y = 0;
   inset.position.y = -(R + T / 2);
-
-  // Place beside the heart, tilted to show both the cut face and the outer surface.
-  const heartC = engine.center('heart');
-  root.position.copy(heartC).add(new Vector3(0.105, 0.012, 0.04));
   root.rotation.set(0.42, -0.5, 0);
-  root.updateMatrixWorld(true);
-
-  // Window marker on the LV surface + dashed leader line to the inset.
-  const lvC = engine.center(lvNodeId);
-  const lvVerts = engine.vertices(lvNodeId, 3000);
-  const surf = lvVerts.reduce((a, b) => (b.z + b.x * 0.6 > a.z + a.x * 0.6 ? b : a));
-  const n = surf.clone().sub(lvC).normalize();
-  const frame = new LineSegments(new EdgesGeometry(new PlaneGeometry(0.014, 0.014)), new LineBasicMaterial({ color: '#ffffff' }));
-  frame.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), n));
-  const markerWorld = surf.clone().addScaledVector(n, 0.0015);
-  frame.position.copy(root.worldToLocal(markerWorld.clone()));
-  frame.quaternion.premultiply(root.getWorldQuaternion(new Quaternion()).invert());
-  const insetEdge = new Vector3(-0.03, -0.01, 0);
-  const leaderGeo = new BufferGeometry().setFromPoints([root.worldToLocal(markerWorld.clone()), insetEdge]);
-  const leader = new Line(leaderGeo, new LineDashedMaterial({ color: '#ffffff', dashSize: 0.004, gapSize: 0.003, transparent: true, opacity: 0.8 }));
-  leader.computeLineDistances();
-  root.add(frame, leader);
-
-  const node: TreeNode = {
-    id: 'cv.wall',
-    name: 'Heart wall layers (magnified section)',
-    color: PALETTE.myocardium,
-    children: [...WALL_LAYERS].reverse().map((l) => ({ id: l.id, name: l.name, children: [], color: l.color, hotspot: true })),
-  };
-  engine.addNode('heart', node, root);
 
   const setExplode = (explode: number) => {
     for (const b of wallBands(explode)) layerGroups.get(b.id)!.position.y = b.offset;
   };
+  const initial = 0.35;
+  setExplode(initial);
+
   return {
-    setExplode,
-    view: () => {
-      const target = root.localToWorld(new Vector3(0, 0, 0));
-      return { position: target.clone().add(new Vector3(-0.035, 0.075, 0.25)), target };
+    root,
+    hotspots: [...WALL_LAYERS].reverse().map((l) => ({ id: l.id, name: l.name, color: l.color, object: layerGroups.get(l.id)! })),
+    view: { position: [-0.03, 0.06, 0.2], target: [0, 0, 0] },
+    params: [{ id: 'explode', label: 'Separate layers', min: 0, max: 1, step: 0.01, value: initial, hint: 'Thicknesses exaggerated — a real LV wall is ≈ 1 cm.' }],
+    setParam: (id, v) => {
+      if (id === 'explode') setExplode(v);
     },
   };
 }

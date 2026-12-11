@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'jotai';
 import { useSelector } from '@xstate/react';
-import { FileText, Link2, MousePointerClick, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
+import { Box, FileText, Link2, MousePointerClick, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,6 +24,9 @@ import { useEngine } from '../useEngine';
 import { useMachines } from '../machines';
 import { newId, notesRepo, useAllNotes, useFeatureName } from './useNotes';
 import { AttachmentView } from './Attachments';
+import { MODULES } from '@/modules/catalog';
+
+const EXHIBIT_MEDIA = MODULES.flatMap((m) => m.media ?? []).filter((m) => m.kind === 'scene3d' && m.sceneId);
 
 interface Draft {
   title: string;
@@ -38,9 +41,9 @@ interface Draft {
   attachments: Attachment[];
 }
 
-const emptyDraft = (features: string[]): Draft => {
+const emptyDraft = (features: string[], attachments: Attachment[] = []): Draft => {
   const n = createNote({ features }, new Date(), newId);
-  return { title: '', body: '', subject: '', studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments: [] };
+  return { title: '', body: '', subject: '', studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments };
 };
 
 const fromNote = (n: Note): Draft => ({
@@ -61,11 +64,11 @@ export function NoteEditor() {
   const engine = useEngine();
   const store = useStore();
   const { noteEditor } = useMachines();
-  const { noteId, initialFeatures, session } = useSelector(noteEditor, (s) => s.context);
+  const { noteId, initialFeatures, initialAttachments, session } = useSelector(noteEditor, (s) => s.context);
   const linking = useSelector(noteEditor, (s) => s.matches({ editing: 'linking' }));
   const notes = useAllNotes();
   const existing = useMemo(() => notes?.find((n) => n.id === noteId), [notes, noteId]);
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(initialFeatures));
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft(initialFeatures, initialAttachments));
   const [tagInput, setTagInput] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [featureQuery, setFeatureQuery] = useState('');
@@ -80,8 +83,8 @@ export function NoteEditor() {
     pendingMedia.current.clear();
     removedMedia.current.clear();
     loadedFor.current = null;
-    setDraft(emptyDraft(initialFeatures));
-  }, [session, initialFeatures]);
+    setDraft(emptyDraft(initialFeatures, initialAttachments));
+  }, [session, initialFeatures, initialAttachments]);
   useEffect(() => {
     if (existing && loadedFor.current !== `${session}:${existing.id}`) {
       loadedFor.current = `${session}:${existing.id}`;
@@ -320,9 +323,28 @@ export function NoteEditor() {
             ))}
           </div>
           <div className="mt-2 flex gap-1.5">
-            <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={() => fileInput.current?.click()}>
-              <Paperclip className="size-3.5" /> Attach files
+            <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={() => fileInput.current?.click()} title="Images, PDFs, audio, video, 3D models (.glb/.gltf)…">
+              <Paperclip className="size-3.5" /> Files
             </Button>
+            <Select
+              value=""
+              onValueChange={(sceneId) => {
+                const m = EXHIBIT_MEDIA.find((x) => x.sceneId === sceneId);
+                if (m) set('attachments', [...draft.attachments, { id: newId(), kind: 'scene', sceneId, name: m.title, createdAt: new Date().toISOString() }]);
+              }}
+            >
+              <SelectTrigger size="sm" className="h-7 w-auto text-xs">
+                <Box className="size-3.5" />
+                <SelectValue placeholder="3D exhibit" />
+              </SelectTrigger>
+              <SelectContent>
+                {EXHIBIT_MEDIA.map((m) => (
+                  <SelectItem key={m.id} value={m.sceneId!} className="text-xs">
+                    {m.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
             <Input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://…" className="h-7 flex-1 text-xs" />
             <Button

@@ -1,3 +1,5 @@
+import type { MediaItem } from './media';
+
 /**
  * Core content model. Every body-system module describes itself with these
  * plain-data types; rendering code only *references* ids defined here.
@@ -88,6 +90,8 @@ export interface ModuleContent {
   tours: Tour[];
   views: CameraView[];
   questions: CustomQuestion[];
+  /** Reference media (images, video, interactive 3D exhibits…). */
+  media?: MediaItem[];
 }
 
 export type ModuleStatus = 'ready' | 'planned';

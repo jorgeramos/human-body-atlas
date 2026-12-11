@@ -160,7 +160,7 @@ export const CV_STRUCTURES: StructureDef[] = [
     category: 'Tissue layers',
     region: 'Heart',
     summary:
-      'From outside in: the pericardial sac (fibrous pericardium lined by the parietal serous layer), the pericardial cavity, then the wall proper — epicardium, myocardium and endocardium. Shown here as a magnified section of the left-ventricular wall (thicknesses exaggerated for clarity).',
+      'From outside in: the pericardial sac (fibrous pericardium lined by the parietal serous layer), the pericardial cavity, then the wall proper — epicardium, myocardium and endocardium. Explore it in the interactive 3D exhibit “Layers of the heart wall” (magnified, thicknesses exaggerated).',
     facts: [
       'Serous pericardium has two layers: parietal (lines the fibrous sac) and visceral (= epicardium), continuous at the great-vessel reflections.',
       'Typical thickness: LV myocardium 8–12 mm, RV 3–5 mm, atria ~2 mm; endocardium < 0.1 mm.',

@@ -130,6 +130,7 @@ describe('attachmentKind', () => {
     ['video/mp4', 'a', 'video'],
     ['application/pdf', 'a', 'pdf'],
     ['application/zip', 'a.zip', 'file'],
+    ['model/gltf-binary', 'a', 'model3d'],
   ] as const)('by mime %s', (mime, name, kind) => {
     expect(attachmentKind(mime, name)).toBe(kind);
   });
@@ -139,6 +140,8 @@ describe('attachmentKind', () => {
     ...['mp3', 'm4a', 'wav', 'ogg', 'aac'].map((e) => [e, 'audio']),
     ...['mp4', 'mov', 'webm', 'mkv'].map((e) => [e, 'video']),
     ['pdf', 'pdf'],
+    ['glb', 'model3d'],
+    ['gltf', 'model3d'],
     ['docx', 'file'],
   ])('by extension .%s', (ext, kind) => {
     expect(attachmentKind(undefined, `File.Name.${ext!.toUpperCase()}`)).toBe(kind);

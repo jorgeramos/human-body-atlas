@@ -6,7 +6,7 @@ describe('noteEditorMachine', () => {
   it('starts closed', () => {
     const actor = createActor(noteEditorMachine).start();
     expect(actor.getSnapshot().value).toBe('closed');
-    expect(actor.getSnapshot().context).toEqual({ noteId: null, initialFeatures: [], session: 0 });
+    expect(actor.getSnapshot().context).toEqual({ noteId: null, initialFeatures: [], initialAttachments: [], session: 0 });
   });
 
   it('OPEN → editing.idle with context; TOGGLE_LINK toggles linking; SAVED; CLOSE', () => {
@@ -14,7 +14,7 @@ describe('noteEditorMachine', () => {
     actor.send({ type: 'TOGGLE_LINK' }); // ignored while closed
     actor.send({ type: 'OPEN', noteId: null, features: ['cv.heart'] });
     expect(actor.getSnapshot().value).toEqual({ editing: 'idle' });
-    expect(actor.getSnapshot().context).toEqual({ noteId: null, initialFeatures: ['cv.heart'], session: 1 });
+    expect(actor.getSnapshot().context).toEqual({ noteId: null, initialFeatures: ['cv.heart'], initialAttachments: [], session: 1 });
 
     actor.send({ type: 'TOGGLE_LINK' });
     expect(actor.getSnapshot().value).toEqual({ editing: 'linking' });
@@ -37,6 +37,13 @@ describe('noteEditorMachine', () => {
     actor.send({ type: 'TOGGLE_LINK' });
     actor.send({ type: 'OPEN', noteId: 'b' });
     expect(actor.getSnapshot().value).toEqual({ editing: 'idle' });
-    expect(actor.getSnapshot().context).toEqual({ noteId: 'b', initialFeatures: [], session: 2 });
+    expect(actor.getSnapshot().context).toEqual({ noteId: 'b', initialFeatures: [], initialAttachments: [], session: 2 });
+  });
+
+  it('OPEN can pre-add attachments (e.g. an exhibit)', () => {
+    const actor = createActor(noteEditorMachine).start();
+    const att = { id: 'a1', kind: 'scene' as const, sceneId: 'cv.heart-wall', name: 'Wall', createdAt: 't' };
+    actor.send({ type: 'OPEN', noteId: null, attachments: [att] });
+    expect(actor.getSnapshot().context.initialAttachments).toEqual([att]);
   });
 });
