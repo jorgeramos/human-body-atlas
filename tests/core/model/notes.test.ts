@@ -4,7 +4,7 @@ import {
   canonicalFeatureIds,
   createNote,
   dateRange,
-  DEFAULT_SUBJECTS,
+  DEFAULT_TOPICS,
   facets,
   filterNotes,
   groupByDay,
@@ -35,7 +35,7 @@ const att = (name: string, over: Partial<Attachment> = {}): Attachment => ({
 
 describe('notes: constants & helpers', () => {
   it('exposes subjects and source kinds', () => {
-    expect(DEFAULT_SUBJECTS).toContain('Anatomy');
+    expect(DEFAULT_TOPICS).toContain('Anatomy');
     expect(SOURCE_KINDS.map((s) => s.id)).toEqual(['class', 'book', 'article', 'video', 'website', 'other']);
   });
 
@@ -58,7 +58,7 @@ describe('createNote / updateNote', () => {
       id: 'gen',
       title: 'Untitled note',
       body: '',
-      subject: '',
+      topic: '',
       source: undefined,
       tags: [],
       features: [],
@@ -76,7 +76,7 @@ describe('createNote / updateNote', () => {
         id: 'given',
         title: '  Murmurs  ',
         body: 'body',
-        subject: ' Physiology ',
+        topic: ' Physiology ',
         source: { kind: 'book', title: 'Guyton', detail: 'ch 9' },
         tags: ['#Valves', 'valves', 'S1 S2'],
         features: ['cv.heart', 'cv.heart', 'cv.lv'],
@@ -91,7 +91,7 @@ describe('createNote / updateNote', () => {
     );
     expect(n.id).toBe('given');
     expect(n.title).toBe('Murmurs');
-    expect(n.subject).toBe('Physiology');
+    expect(n.topic).toBe('Physiology');
     expect(n.tags).toEqual(['valves', 's1-s2']);
     expect(n.features).toEqual(['cv.heart', 'cv.lv']);
     expect(n.attachments).toEqual([a]);
@@ -159,7 +159,7 @@ describe('filterNotes / sortNotes / groupByDay / facets', () => {
   const a = mk({
     title: 'Cardiac cycle',
     body: 'Wiggers diagram',
-    subject: 'Physiology',
+    topic: 'Physiology',
     source: { kind: 'class', title: 'Lecture 4', detail: 'Dr Smith' },
     tags: ['cycle', 'exam'],
     features: ['cv.left-ventricle'],
@@ -167,14 +167,14 @@ describe('filterNotes / sortNotes / groupByDay / facets', () => {
   });
   const b = mk({
     title: 'Coronaries',
-    subject: 'Anatomy',
+    topic: 'Anatomy',
     source: { kind: 'book', title: 'Netter' },
     tags: ['exam'],
     features: ['cv.lad'],
     attachments: [att('lad-diagram.png', { kind: 'image' })],
     studiedOn: '2026-03-01',
   });
-  const c = mk({ title: 'Misc', subject: 'Anatomy', studiedOn: '2026-03-05' }, LATER);
+  const c = mk({ title: 'Misc', topic: 'Anatomy', studiedOn: '2026-03-05' }, LATER);
   const all = [b, a, c];
   const titles = (ns: Note[]) => ns.map((n) => n.title);
 
@@ -183,7 +183,7 @@ describe('filterNotes / sortNotes / groupByDay / facets', () => {
   });
 
   it('filters by subject, source kind, dates and media', () => {
-    expect(titles(filterNotes(all, { subject: 'Anatomy' }))).toEqual(['Coronaries', 'Misc']);
+    expect(titles(filterNotes(all, { topic: 'Anatomy' }))).toEqual(['Coronaries', 'Misc']);
     expect(titles(filterNotes(all, { sourceKind: 'book' }))).toEqual(['Coronaries']);
     expect(titles(filterNotes(all, { from: '2026-03-02' }))).toEqual(['Cardiac cycle', 'Misc']);
     expect(titles(filterNotes(all, { to: '2026-03-04' }))).toEqual(['Coronaries']);
@@ -232,7 +232,7 @@ describe('filterNotes / sortNotes / groupByDay / facets', () => {
 
   it('facets count and sort by count then value, skipping blanks', () => {
     const f = facets(all);
-    expect(f.subjects).toEqual([
+    expect(f.topics).toEqual([
       { value: 'Anatomy', count: 2 },
       { value: 'Physiology', count: 1 },
     ]);
@@ -271,11 +271,11 @@ describe('dateRange', () => {
 });
 
 describe('bundles', () => {
-  const note = createNote({ title: 'N' }, NOW, () => 'n1');
+  const note = createNote({ title: 'N', context: { module: 'mod_x' } }, NOW, () => 'n1');
 
-  it('makeBundle → parseBundle round-trips', () => {
+  it('makeBundle → parseBundle round-trips (v2)', () => {
     const bundle = makeBundle([note], { m1: 'data:,x' }, NOW);
-    expect(bundle).toEqual({ format: 'human-body-notes', version: 1, exportedAt: NOW.toISOString(), notes: [note], media: { m1: 'data:,x' } });
+    expect(bundle).toEqual({ format: 'study-hub-notes', version: 2, exportedAt: NOW.toISOString(), notes: [note], media: { m1: 'data:,x' } });
     expect(parseBundle(JSON.stringify(bundle))).toEqual(bundle);
   });
 
@@ -286,27 +286,44 @@ describe('bundles', () => {
   it.each([
     ['null', 'null'],
     ['wrong format', JSON.stringify({ format: 'x', version: 1, notes: [] })],
-    ['wrong version', JSON.stringify({ format: 'human-body-notes', version: 2, notes: [] })],
+    ['missing format', JSON.stringify({ version: 1, notes: [] })],
+    ['unknown version', JSON.stringify({ format: 'study-hub-notes', version: 3, notes: [] })],
     ['notes not an array', JSON.stringify({ format: 'human-body-notes', version: 1, notes: {} })],
   ])('rejects %s', (_label, raw) => {
-    expect(() => parseBundle(raw)).toThrow('Not a Human Body notes backup');
+    expect(() => parseBundle(raw)).toThrow('Not a Study Hub notes backup');
   });
 
-  it('drops malformed notes and defaults missing fields', () => {
-    const raw = JSON.stringify({
-      format: 'human-body-notes',
-      version: 1,
-      notes: [note, null, { id: 1, title: 'x' }, { id: 'ok', title: 2 }, { id: 'ok2', title: 'T' }],
-    });
-    const b = parseBundle(raw);
-    expect(b.notes.map((n) => n.id)).toEqual(['n1', 'ok2']);
+  it('reads legacy v1 backups: subject → topic, canonical features, context inferred', () => {
+    const legacy = { id: 'L', title: 'Old', body: '', subject: 'Physiology', tags: ['x'], features: ['VH_M_aortic_arch'], attachments: [], studiedOn: '2026-12-10', createdAt: 't', updatedAt: 't' };
+    const raw = JSON.stringify({ format: 'human-body-notes', version: 1, notes: [legacy, null, { id: 1, title: 'x' }, { id: 'ok', title: 2 }, { id: 'ok2', title: 'T' }] });
+    const infer = (c: { module?: string } | undefined, f: string[]) => c ?? (f.some((x) => x.startsWith('HRA_')) ? { module: 'mod_cv' } : undefined);
+    const b = parseBundle(raw, infer, { module: 'mod_default' });
+    expect(b.notes.map((n) => n.id)).toEqual(['L', 'ok2']);
+    const l = b.notes[0]!;
+    expect(l.topic).toBe('Physiology');
+    expect('subject' in l).toBe(false);
+    expect(l.features).toEqual(['HRA_aortic_arch']);
+    expect(l.context).toEqual({ module: 'mod_cv' });
+    // no features → fallback context; missing arrays defaulted
+    expect(b.notes[1]).toMatchObject({ topic: '', tags: [], attachments: [], features: [], context: { module: 'mod_default' } });
     expect(b.exportedAt).toBe('');
     expect(b.media).toEqual({});
   });
 
-  it('stringifies non-string exportedAt', () => {
-    const raw = JSON.stringify({ format: 'human-body-notes', version: 1, exportedAt: 123, notes: [] });
-    expect(parseBundle(raw).exportedAt).toBe('123');
+  it('default inference keeps existing context; stringifies exportedAt', () => {
+    const raw = JSON.stringify({ format: 'study-hub-notes', version: 2, exportedAt: 123, notes: [note] });
+    const b = parseBundle(raw);
+    expect(b.exportedAt).toBe('123');
+    expect(b.notes[0]!.context).toEqual({ module: 'mod_x' });
+  });
+});
+
+describe('module filter', () => {
+  it('filters by (alias-resolved) module id', () => {
+    const a = createNote({ context: { module: 'old' } }, NOW, () => 'a');
+    const b = createNote({ context: { subject: 'sub_x' } }, NOW, () => 'b');
+    expect(filterNotes([a, b], { module: 'new' }, undefined, (id) => (id === 'old' ? 'new' : id)).map((n) => n.id)).toEqual(['a']);
+    expect(filterNotes([a, b], { module: 'old' }).map((n) => n.id)).toEqual(['a']);
   });
 });
 
@@ -327,5 +344,18 @@ describe('backupStatus', () => {
     expect(backupStatus([n('2026-12-05T00:00:00Z')], '2026-12-10T00:00:00Z', now)).toBe('ok');
     expect(backupStatus([n('2026-12-15T00:00:00Z')], '2026-12-10T00:00:00Z', now)).toBe('stale');
     expect(backupStatus([n('2026-12-15T00:00:00Z')], '2026-12-14T00:00:00Z', now)).toBe('ok');
+  });
+});
+
+import { planImport } from '../../../src/core/model/notes';
+
+describe('planImport', () => {
+  it('writes new and strictly newer notes, skips same-age or older', () => {
+    const mk = (id: string, updatedAt: string) => ({ ...createNote({ title: id }, NOW, () => id), updatedAt });
+    const local = [mk('a', '2026-01-02'), mk('b', '2026-01-02')];
+    const plan = planImport(local, [mk('a', '2026-01-01'), mk('b', '2026-01-03'), mk('c', '2026-01-01'), mk('a2', '2026-01-02')]);
+    expect(plan.write.map((n) => n.id)).toEqual(['b', 'c', 'a2']);
+    expect(plan.skipped.map((n) => n.id)).toEqual(['a']);
+    expect(planImport(local, [mk('a', '2026-01-02')]).skipped).toHaveLength(1);
   });
 });

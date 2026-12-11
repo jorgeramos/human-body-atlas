@@ -1,7 +1,7 @@
 # Personal notes: local today, synced later
 
 ## Today (no accounts)
-- Notes + media live in the browser's IndexedDB (Dexie, `human-body-notes` DB, schema v2), per device
+- Notes + media live in the browser's IndexedDB (Dexie, `human-body-notes` DB, schema v3), per device
   and per **origin** (`https://jorgeramos.github.io`). Changing the path (repo rename) keeps them;
   changing the **domain** does not — export first.
 - The app requests persistent storage (`navigator.storage.persist()`) once notes exist and shows a
@@ -10,10 +10,16 @@
   sites not added to the Home Screen.
 
 ## Compatibility guarantees (keep these!)
-- Note ids are UUIDs; `createdAt`/`updatedAt` are ISO timestamps → idempotent upserts, newest wins.
+- Note ids are UUIDs; `createdAt`/`updatedAt` are ISO timestamps → idempotent upserts. Merge rule
+  (`planImport`): write only new or strictly newer notes — an older backup never overwrites edits.
+- Every note has `context` = PERMANENT opaque hub ids (`{ module: 'mod_…' }`, or `{ subject: 'sub_…' }`
+  for subject-level notes). Subject is derived from the module. Retired ids resolve through
+  `SUBJECT_ALIASES` / `MODULE_ALIASES` (`noteContext`), so renames/moves never touch stored notes.
+- `topic` is the note's free-text discipline (was `subject` in v1).
 - Linked features use canonical ids (`HRA_…`, `cv.…`); legacy ids are migrated (`canonicalFeatureIds`).
-- Export bundle: `{ format: 'human-body-notes', version: 1, notes, media(dataURLs) }`. Never rename the
-  `format` string without accepting the old one in `parseBundle`; bump `version` for breaking changes.
+- Export bundle v2: `{ format: 'study-hub-notes', version: 2, notes, media(dataURLs) }`. `parseBundle`
+  still reads v1 (`human-body-notes`) and normalises it (`normalizeNote`). Bump `version` for breaking
+  changes and keep reading every older version.
 - Dexie schema changes go through `version(n).upgrade(...)` — never edit an existing version.
 
 ## Migration plan (Convex + Better Auth)
@@ -26,3 +32,8 @@
    The same importer accepts an exported bundle file (any device).
 4. Afterwards Dexie becomes an offline cache: write locally, sync via a queue; `NotesRepository`
    stays the single UI-facing interface (swap `DexieNotesRepository` for a syncing implementation).
+
+## Verified lifecycle (2026-12-10)
+Create (incl. image attachment) → export → wipe IndexedDB → import → SHA-256 of canonical notes and of
+media bytes identical to the backup; legacy v1 backup imports with newest-wins (no overwrite).
+Dev builds expose `window.__studyHub.exportBundle()` for automated checks (native Save dialogs can't be driven).

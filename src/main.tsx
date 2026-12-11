@@ -45,6 +45,14 @@ function Root() {
   );
 }
 
+// Dev-only test hook (stripped from production builds): lets automated end-to-end checks read
+// the exact backup bundle the app would export, since native "Save as" dialogs can't be automated.
+if (import.meta.env.DEV) {
+  void Promise.all([import('@/core/storage/notes-db'), import('@/app/notes/useNotes')]).then(([db, notes]) => {
+    (window as unknown as Record<string, unknown>).__studyHub = { exportBundle: async () => JSON.stringify(await db.exportNotes(notes.notesRepo)) };
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Provider store={appStore}>

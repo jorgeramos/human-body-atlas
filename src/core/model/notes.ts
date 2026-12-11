@@ -43,13 +43,29 @@ export interface NoteSource {
   detail?: string;
 }
 
+/**
+ * Where a note belongs, by PERMANENT opaque hub ids (never names):
+ *  - `module` when the note was written in / about a module (its subject is derived from the module,
+ *    so moving a module to another subject never makes notes stale);
+ *  - `subject` only for subject-level notes with no module.
+ */
+export interface NoteContext {
+  module?: string;
+  subject?: string;
+}
+
 export interface Note {
   id: string;
   title: string;
   /** Markdown-flavoured plain text. */
   body: string;
-  /** e.g. Anatomy, Physiology, Pathology, Pharmacology. */
-  subject: string;
+  /** Free-text topic/discipline, e.g. Anatomy, Physiology, Pathology (was `subject` in v1). */
+  topic: string;
+  /**
+   * Where the note belongs in the hub — PERMANENT ids (resolved through the catalogue's
+   * aliases), never display names. Optional only for legacy data before normalisation.
+   */
+  context?: NoteContext;
   source?: NoteSource;
   /** Free labels, normalised to lowercase kebab-ish form. */
   tags: string[];
@@ -62,7 +78,7 @@ export interface Note {
   updatedAt: string;
 }
 
-export const DEFAULT_SUBJECTS = ['Anatomy', 'Physiology', 'Pathology', 'Pharmacology', 'Histology', 'Embryology', 'Clinical'];
+export const DEFAULT_TOPICS = ['Anatomy', 'Physiology', 'Pathology', 'Pharmacology', 'Histology', 'Embryology', 'Clinical'];
 
 export type IdGen = () => string;
 
@@ -94,7 +110,8 @@ export function createNote(partial: Partial<Note>, now: Date, id: IdGen): Note {
     id: partial.id ?? id(),
     title: partial.title?.trim() || 'Untitled note',
     body: partial.body ?? '',
-    subject: partial.subject?.trim() ?? '',
+    topic: partial.topic?.trim() ?? '',
+    context: partial.context,
     source: partial.source,
     tags: normalizeTags(partial.tags ?? []),
     features: uniq(partial.features ?? []),
@@ -123,7 +140,9 @@ export function attachmentKind(mime: string | undefined, name: string): Attachme
 
 export interface NoteFilter {
   text?: string;
-  subject?: string;
+  topic?: string;
+  /** Hub module id (already alias-resolved by the caller). */
+  module?: string;
   /** Note must carry every tag listed. */
   tags?: string[];
   /** Note must be linked to this feature (or, with `expand`, any of its equivalents/descendants). */
@@ -135,12 +154,18 @@ export interface NoteFilter {
   hasMedia?: boolean;
 }
 
-export function filterNotes(notes: Note[], f: NoteFilter, expand: (feature: string) => string[] = (x) => [x]): Note[] {
+export function filterNotes(
+  notes: Note[],
+  f: NoteFilter,
+  expand: (feature: string) => string[] = (x) => [x],
+  resolveModule: (id: string) => string = (x) => x,
+): Note[] {
   const q = f.text?.trim().toLowerCase();
   const tags = normalizeTags(f.tags ?? []);
   const features = f.feature ? new Set(expand(f.feature)) : null;
   return notes.filter((n) => {
-    if (f.subject && n.subject !== f.subject) return false;
+    if (f.topic && n.topic !== f.topic) return false;
+    if (f.module && (!n.context?.module || resolveModule(n.context.module) !== f.module)) return false;
     if (f.sourceKind && n.source?.kind !== f.sourceKind) return false;
     if (f.from && n.studiedOn < f.from) return false;
     if (f.to && n.studiedOn > f.to) return false;
@@ -148,7 +173,7 @@ export function filterNotes(notes: Note[], f: NoteFilter, expand: (feature: stri
     if (tags.some((t) => !n.tags.includes(t))) return false;
     if (features && !n.features.some((x) => features.has(x))) return false;
     if (q) {
-      const hay = [n.title, n.body, n.subject, n.source?.title ?? '', n.source?.detail ?? '', ...n.tags, ...n.attachments.map((a) => a.name)]
+      const hay = [n.title, n.body, n.topic, n.source?.title ?? '', n.source?.detail ?? '', ...n.tags, ...n.attachments.map((a) => a.name)]
         .join('\n')
         .toLowerCase();
       if (!hay.includes(q)) return false;
@@ -182,7 +207,8 @@ function count(values: string[]): Facet[] {
 
 export function facets(notes: Note[]) {
   return {
-    subjects: count(notes.map((n) => n.subject)),
+    topics: count(notes.map((n) => n.topic)),
+    modules: count(notes.map((n) => n.context?.module ?? '')),
     tags: count(notes.flatMap((n) => n.tags)),
     features: count(notes.flatMap((n) => n.features)),
     sources: count(notes.map((n) => n.source?.title ?? '')),
@@ -202,31 +228,62 @@ export function dateRange(preset: DatePreset, today: Date): { from?: string; to?
 }
 
 /** Portable backup format. Media blobs are carried as data URLs. */
+export const BUNDLE_FORMAT = 'study-hub-notes';
+/** Formats we can read (the first is the legacy name). */
+const READABLE_FORMATS = ['human-body-notes', BUNDLE_FORMAT];
+
 export interface NotesBundle {
-  format: 'human-body-notes';
-  version: 1;
+  format: typeof BUNDLE_FORMAT;
+  version: 2;
   exportedAt: string;
   notes: Note[];
   media: Record<string, string>;
 }
 
 export function makeBundle(notes: Note[], media: Record<string, string>, now: Date): NotesBundle {
-  return { format: 'human-body-notes', version: 1, exportedAt: now.toISOString(), notes, media };
+  return { format: BUNDLE_FORMAT, version: 2, exportedAt: now.toISOString(), notes, media };
 }
 
-export function parseBundle(raw: string): NotesBundle {
+/**
+ * Normalise a note's context (resolve retired ids through aliases, or infer it from linked
+ * features). Supplied by the hub catalogue so this model stays independent of it.
+ */
+export type ContextInference = (existing: NoteContext | undefined, features: string[]) => NoteContext | undefined;
+
+/**
+ * Bring any stored/imported note (v1 or v2 shape) to the current shape:
+ * `subject` → `topic`, canonical feature ids, and a `context` (inferred if missing).
+ */
+export function normalizeNote(raw: Note & { subject?: string }, infer: ContextInference, fallback?: NoteContext): Note {
+  // v1 notes used `subject` for the free-text topic.
+  const { subject, ...rest } = raw;
+  const features = canonicalFeatureIds(rest.features ?? []);
+  return {
+    ...rest,
+    topic: rest.topic ?? subject ?? '',
+    tags: rest.tags ?? [],
+    attachments: rest.attachments ?? [],
+    features,
+    context: infer(rest.context, features) ?? fallback,
+  };
+}
+
+/** Parse a backup (v1 "human-body-notes" or v2 "study-hub-notes"), normalising every note. */
+export function parseBundle(raw: string, infer: ContextInference = (c) => c, fallback?: NoteContext): NotesBundle {
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
     throw new Error('Not a valid JSON file');
   }
-  const b = data as Partial<NotesBundle>;
-  if (!b || b.format !== 'human-body-notes' || b.version !== 1 || !Array.isArray(b.notes)) {
-    throw new Error('Not a Human Body notes backup');
+  const b = data as { format?: string; version?: number; notes?: unknown; exportedAt?: string; media?: Record<string, string> };
+  if (!b || !READABLE_FORMATS.includes(b.format ?? '') || (b.version !== 1 && b.version !== 2) || !Array.isArray(b.notes)) {
+    throw new Error('Not a Study Hub notes backup');
   }
-  const notes = b.notes.filter((n): n is Note => !!n && typeof n.id === 'string' && typeof n.title === 'string');
-  return { format: 'human-body-notes', version: 1, exportedAt: String(b.exportedAt ?? ''), notes, media: b.media ?? {} };
+  const notes = (b.notes as (Note & { subject?: string })[])
+    .filter((n) => !!n && typeof n.id === 'string' && typeof n.title === 'string')
+    .map((n) => normalizeNote(n, infer, fallback));
+  return { format: BUNDLE_FORMAT, version: 2, exportedAt: String(b.exportedAt ?? ''), notes, media: b.media ?? {} };
 }
 
 /** Legacy sex-specific HRA node ids (VH_M_x / VH_F_x) → canonical HRA_x, de-duplicated. */
@@ -249,4 +306,24 @@ export function backupStatus(notes: Note[], lastExport: string | null, now: Date
   const changed = notes.some((n) => n.updatedAt > lastExport);
   const ageDays = (now.getTime() - new Date(lastExport).getTime()) / 86_400_000;
   return changed && ageDays >= days ? 'stale' : 'ok';
+}
+
+export interface ImportPlan {
+  /** Notes to write (new, or newer than the local copy). */
+  write: Note[];
+  /** Notes skipped because the local copy is the same age or newer. */
+  skipped: Note[];
+}
+
+/** Merge rule for imports/sync: a note is written only if it's new or strictly newer (`updatedAt`). */
+export function planImport(local: readonly Note[], incoming: readonly Note[]): ImportPlan {
+  const byId = new Map(local.map((n) => [n.id, n]));
+  const write: Note[] = [];
+  const skipped: Note[] = [];
+  for (const n of incoming) {
+    const existing = byId.get(n.id);
+    if (!existing || n.updatedAt > existing.updatedAt) write.push(n);
+    else skipped.push(n);
+  }
+  return { write, skipped };
 }

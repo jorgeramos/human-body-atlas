@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { themeAtom } from '@/core/state/atoms';
 import { cn } from '@/lib/utils';
-import { allTags, filterModules, moduleLevelsLabel, MODULES, sortModules, SUBJECTS, toggleFavorite, type LearningModule } from './model/catalog';
+import { allTags, resolveModuleId, resolveSubjectId, filterModules, moduleLevelsLabel, MODULES, sortModules, SUBJECTS, toggleFavorite, type LearningModule } from './model/catalog';
 import { BANDS, LEVELS } from './model/levels';
 import { navigate } from './router';
 import { BackupMenu } from '@/app/notes/BackupMenu';
@@ -23,7 +23,9 @@ const ALL = '__all__';
 export function Landing() {
   const [theme, setTheme] = useAtom(themeAtom);
   const [level, setLevel] = useAtom(hubLevelAtom);
-  const [subject, setSubject] = useAtom(hubSubjectAtom);
+  const [storedSubject, setSubject] = useAtom(hubSubjectAtom);
+  // Stored ids may be retired ones (e.g. v0.1 'medicine') — always resolve through aliases.
+  const subject = storedSubject ? resolveSubjectId(storedSubject) : '';
   const [text, setText] = useState('');
   const [view, setView] = useAtom(hubViewAtom);
   const [favList] = useAtom(hubFavoritesAtom);
@@ -31,7 +33,7 @@ export function Landing() {
   const [status, setStatus] = useAtom(hubStatusAtom);
   const [tag, setTag] = useAtom(hubTagAtom);
   const [sort, setSort] = useAtom(hubSortAtom);
-  const favorites = useMemo(() => new Set(favList), [favList]);
+  const favorites = useMemo(() => new Set(favList.map(resolveModuleId)), [favList]);
   const modules = useMemo(
     () =>
       sortModules(
@@ -265,12 +267,13 @@ function Chip({ active, color, children, onClick }: { active: boolean; color?: s
 
 function FavoriteButton({ id }: { id: string }) {
   const [favs, setFavs] = useAtom(hubFavoritesAtom);
-  const on = favs.includes(id);
+  const resolved = favs.map(resolveModuleId);
+  const on = resolved.includes(id);
   return (
     <button
       onClick={(e) => {
         e.stopPropagation();
-        setFavs(toggleFavorite(favs, id));
+        setFavs(toggleFavorite(resolved, id));
       }}
       aria-pressed={on}
       aria-label={on ? 'Remove from favourites' : 'Add to favourites'}
@@ -295,7 +298,7 @@ function ModuleRow({ module: m, color, subject }: { module: LearningModule; colo
         <div className="flex items-center gap-2">
           <h3 className="truncate text-sm font-semibold">{m.title}</h3>
           {!available && <Badge variant="outline" className="text-[10px]">Planned</Badge>}
-          {favs.includes(m.id) && <span className="sr-only">Favourite</span>}
+          {favs.map(resolveModuleId).includes(m.id) && <span className="sr-only">Favourite</span>}
         </div>
         <p className="truncate text-xs text-muted-foreground">
           {subject} · {m.summary}

@@ -1,5 +1,5 @@
 import Dexie, { liveQuery, type Table } from 'dexie';
-import { canonicalFeatureIds, makeBundle, parseBundle, type Note, type NotesBundle } from '../model/notes';
+import { canonicalFeatureIds, makeBundle, normalizeNote, parseBundle, planImport, type ContextInference, type Note, type NoteContext, type NotesBundle } from '../model/notes';
 
 /**
  * Personal notes database (IndexedDB via Dexie).
@@ -16,7 +16,7 @@ export class NotesDb extends Dexie {
   notes!: Table<Note, string>;
   media!: Table<MediaRow, string>;
 
-  constructor(name = 'human-body-notes') {
+  constructor(name = 'human-body-notes', infer: ContextInference = (c) => c, fallback?: NoteContext) {
     super(name);
     this.version(1).stores({
       notes: 'id, studiedOn, subject, updatedAt, *tags, *features',
@@ -31,6 +31,19 @@ export class NotesDb extends Dexie {
           .toCollection()
           .modify((n: Note) => {
             n.features = canonicalFeatureIds(n.features);
+          }),
+      );
+    // v3: `subject` → `topic`; every note gets a `context` of permanent hub ids; index by module.
+    this.version(3)
+      .stores({ notes: 'id, studiedOn, topic, updatedAt, context.module, *tags, *features', media: 'id' })
+      .upgrade((tx) =>
+        tx
+          .table('notes')
+          .toCollection()
+          .modify((n: Note & { subject?: string }) => {
+            const next = normalizeNote(n, infer, fallback);
+            delete n.subject;
+            Object.assign(n, next);
           }),
       );
   }
@@ -113,12 +126,20 @@ export async function exportNotes(repo: NotesRepository, now = new Date()): Prom
   return makeBundle(notes, media, now);
 }
 
-/** Merge a backup (same id overwrites). Returns the number of notes imported. */
-export async function importNotes(repo: NotesRepository, raw: string): Promise<number> {
-  const bundle = parseBundle(raw);
+/** Merge a backup into the repository. Returns how many notes were written vs skipped (older/same). */
+export async function importNotes(
+  repo: NotesRepository,
+  raw: string,
+  infer?: ContextInference,
+  fallback?: NoteContext,
+): Promise<{ imported: number; skipped: number }> {
+  const bundle = parseBundle(raw, infer, fallback);
+  // Newest edit wins: never overwrite a local note with an older copy from a backup.
+  const plan = planImport(await repo.list(), bundle.notes);
+  const wanted = new Set(plan.write.flatMap((n) => n.attachments.map((x) => x.mediaId).filter(Boolean)));
   for (const [id, url] of Object.entries(bundle.media)) {
-    await repo.putMedia(id, await (await fetch(url)).blob());
+    if (wanted.has(id)) await repo.putMedia(id, await (await fetch(url)).blob());
   }
-  for (const n of bundle.notes) await repo.save({ ...n, features: canonicalFeatureIds(n.features ?? []) });
-  return bundle.notes.length;
+  for (const n of plan.write) await repo.save(n);
+  return { imported: plan.write.length, skipped: plan.skipped.length };
 }

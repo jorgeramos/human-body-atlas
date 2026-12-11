@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   attachmentKind,
   createNote,
-  DEFAULT_SUBJECTS,
+  DEFAULT_TOPICS,
   normalizeTag,
   SOURCE_KINDS,
   updateNote,
@@ -22,7 +22,7 @@ import { selectedAtom } from '@/core/state/atoms';
 import { cn } from '@/lib/utils';
 import { useEngine } from '../useEngine';
 import { useMachines } from '../machines';
-import { newId, notesRepo, useAllNotes, useFeatureName } from './useNotes';
+import { DEFAULT_NOTE_CONTEXT, newId, notesRepo, useAllNotes, useFeatureName } from './useNotes';
 import { AttachmentView } from './Attachments';
 import { MODULES } from '@/modules/catalog';
 
@@ -31,7 +31,7 @@ const EXHIBIT_MEDIA = MODULES.flatMap((m) => m.media ?? []).filter((m) => m.kind
 interface Draft {
   title: string;
   body: string;
-  subject: string;
+  topic: string;
   studiedOn: string;
   sourceKind: SourceKind | '';
   sourceTitle: string;
@@ -43,13 +43,13 @@ interface Draft {
 
 const emptyDraft = (features: string[], attachments: Attachment[] = []): Draft => {
   const n = createNote({ features }, new Date(), newId);
-  return { title: '', body: '', subject: '', studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments };
+  return { title: '', body: '', topic: '', studiedOn: n.studiedOn, sourceKind: '', sourceTitle: '', sourceDetail: '', tags: [], features: n.features, attachments };
 };
 
 const fromNote = (n: Note): Draft => ({
   title: n.title,
   body: n.body,
-  subject: n.subject,
+  topic: n.topic,
   studiedOn: n.studiedOn,
   sourceKind: n.source?.kind ?? '',
   sourceTitle: n.source?.title ?? '',
@@ -102,7 +102,7 @@ export function NoteEditor() {
   }, [linking, store]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const subjects = useMemo(() => [...new Set([...DEFAULT_SUBJECTS, ...(notes ?? []).map((n) => n.subject).filter(Boolean)])], [notes]);
+  const topics = useMemo(() => [...new Set([...DEFAULT_TOPICS, ...(notes ?? []).map((n) => n.topic).filter(Boolean)])], [notes]);
   const allTags = useMemo(() => [...new Set((notes ?? []).flatMap((n) => n.tags))], [notes]);
   const featureMatches = useMemo(() => {
     const q = featureQuery.trim().toLowerCase();
@@ -141,7 +141,9 @@ export function NoteEditor() {
     const patch: Partial<Note> = {
       title: draft.title,
       body: draft.body,
-      subject: draft.subject,
+      topic: draft.topic,
+      // New notes belong to the module they're written in; edits keep the note's context.
+      context: existing?.context ?? DEFAULT_NOTE_CONTEXT,
       studiedOn: draft.studiedOn,
       source: draft.sourceKind || draft.sourceTitle ? { kind: draft.sourceKind || 'other', title: draft.sourceTitle, detail: draft.sourceDetail || undefined } : undefined,
       tags: tagInput ? [...draft.tags, tagInput] : draft.tags,
@@ -183,10 +185,10 @@ export function NoteEditor() {
           <Field label="Studied on">
             <Input type="date" value={draft.studiedOn} onChange={(e) => set('studiedOn', e.target.value)} className="h-8 text-xs" />
           </Field>
-          <Field label="Subject">
-            <Input list="hb-subjects" value={draft.subject} onChange={(e) => set('subject', e.target.value)} placeholder="e.g. Physiology" className="h-8 text-xs" />
-            <datalist id="hb-subjects">
-              {subjects.map((s) => (
+          <Field label="Topic">
+            <Input list="hb-topics" value={draft.topic} onChange={(e) => set('topic', e.target.value)} placeholder="e.g. Physiology" className="h-8 text-xs" />
+            <datalist id="hb-topics">
+              {topics.map((s) => (
                 <option key={s} value={s} />
               ))}
             </datalist>

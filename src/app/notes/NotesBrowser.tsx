@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dateRange, facets, filterNotes, groupByDay, SOURCE_KINDS, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
 import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
+import { findModule, resolveModuleId } from '@/hub/model/catalog';
 import type { backupStatus } from '@/core/model/notes';
 import { useBackup } from './useBackup';
 import { cn } from '@/lib/utils';
@@ -26,7 +27,7 @@ const ANY = '__any__';
 const dayLabel = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
 
-/** Personal notes: search and filter by text, date, subject, label, source, linked feature. */
+/** Personal notes: search and filter by text, date, topic, module, label, source, linked feature. */
 export function NotesBrowser() {
   const { noteEditor } = useMachines();
   const notes = useAllNotes();
@@ -45,7 +46,8 @@ export function NotesBrowser() {
         all,
         {
           text: f.text,
-          subject: f.subject || undefined,
+          topic: f.topic || undefined,
+          module: f.module || undefined,
           tags: f.tags,
           feature: f.feature || undefined,
           sourceKind: f.sourceKind || undefined,
@@ -53,11 +55,12 @@ export function NotesBrowser() {
           ...dateRange(f.date, new Date()),
         },
         expand,
+        resolveModuleId,
       ),
     [all, f, expand],
   );
   const groups = groupByDay(filtered);
-  const active = !!(f.text || f.subject || f.tags.length || f.feature || f.sourceKind || f.date !== 'all' || f.hasMedia);
+  const active = !!(f.text || f.topic || f.module || f.tags.length || f.feature || f.sourceKind || f.date !== 'all' || f.hasMedia);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -84,15 +87,15 @@ export function NotesBrowser() {
               ))}
             </SelectContent>
           </Select>
-          <Select value={f.subject || ANY} onValueChange={(v) => setF({ ...f, subject: v === ANY ? '' : v })}>
+          <Select value={f.topic || ANY} onValueChange={(v) => setF({ ...f, topic: v === ANY ? '' : v })}>
             <SelectTrigger size="sm" className="h-7 w-full text-xs">
-              <SelectValue placeholder="Subject" />
+              <SelectValue placeholder="Topic" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ANY} className="text-xs">
-                Any subject
+                Any topic
               </SelectItem>
-              {fac.subjects.map((s) => (
+              {fac.topics.map((s) => (
                 <SelectItem key={s.value} value={s.value} className="text-xs">
                   {s.value} ({s.count})
                 </SelectItem>
@@ -138,7 +141,7 @@ export function NotesBrowser() {
           {active && (
             <button
               className="ml-auto flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-              onClick={() => setF({ text: '', subject: '', tags: [], feature: '', sourceKind: '', date: 'all', hasMedia: false })}
+              onClick={() => setF({ text: '', topic: '', module: '', tags: [], feature: '', sourceKind: '', date: 'all', hasMedia: false })}
             >
               <X className="size-3" /> Clear
             </button>
@@ -227,7 +230,7 @@ export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }
         )}
       </div>
       <p className="mt-0.5 text-[11px] text-muted-foreground">
-        {[n.subject, n.source && [n.source.title, n.source.detail].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
+        {[findModule(n.context?.module ?? '')?.title, n.topic, n.source && [n.source.title, n.source.detail].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
       </p>
       {!compact && n.body && <p className="mt-1 line-clamp-2 text-muted-foreground">{n.body}</p>}
       {(n.features.length > 0 || n.tags.length > 0) && (

@@ -15,7 +15,7 @@ const NOTES_ROUTE = '/anatomy/cardiovascular';
  * one-click export, import, and a shortcut to open the notes.
  */
 export function BackupMenu({ compact }: { compact?: boolean }) {
-  const { count, lastExport, status, persisted, exportNow, importFile } = useBackup();
+  const { count, lastExport, status, persisted, exportNow, importFile, byModule } = useBackup();
   const setTab = useSetAtom(rightTabAtom);
   const setRightOpen = useSetAtom(rightPanelOpenAtom);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -45,14 +45,29 @@ export function BackupMenu({ compact }: { compact?: boolean }) {
               {lastExport ? `Last backup: ${new Date(lastExport).toLocaleString()}` : 'Never backed up'}
               {status === 'stale' && ' — new changes since'}
             </p>
+            {byModule.length > 0 && (
+              <ul className="space-y-0.5 pt-1 text-xs text-muted-foreground">
+                {byModule.map((m) => (
+                  <li key={m.title} className="flex justify-between gap-2">
+                    <span className="truncate">{m.title}</span>
+                    <span className="tabular-nums">{m.count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {message && <p className="text-xs text-emerald-600 dark:text-emerald-300">{message}</p>}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={count === 0}
             onSelect={async () => {
-              await exportNow();
-              setMessage('Backup downloaded.');
+              try {
+                const r = await exportNow();
+                setMessage(r === 'saved' ? 'Backup saved.' : r === 'downloaded' ? 'Backup downloaded — check your Downloads folder.' : null);
+              } catch (err) {
+                setMessage(null);
+                alert(`Backup failed: ${err instanceof Error ? err.message : String(err)}`);
+              }
             }}
           >
             <Download className="size-4" /> Export backup (.json)
@@ -82,8 +97,8 @@ export function BackupMenu({ compact }: { compact?: boolean }) {
           e.target.value = '';
           if (!file) return;
           try {
-            const n = await importFile(file);
-            setMessage(`Imported ${n} note${n === 1 ? '' : 's'}.`);
+            const r = await importFile(file);
+            setMessage(`Imported ${r.imported} note${r.imported === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already up to date` : ''}.`);
           } catch (err) {
             setMessage(null);
             alert(err instanceof Error ? err.message : String(err));

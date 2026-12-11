@@ -21,8 +21,17 @@ src/hub/state.ts             Hub atoms (level, subject) + HUB_NAME
 src/app/…, src/modules/…     The anatomy atlas app (body-builder skill)
 ```
 
+## Permanent ids (read before touching the catalogue or notes)
+- Subject/module ids are **opaque, machine-generated, permanent**: `node scripts/new-id.mjs mod` →
+  `mod_…` (14 chars). Never hand-write, edit or reuse one; refer to them via `SUBJECT_IDS` /
+  `MODULE_IDS` constants (the constant *keys* are code-only and can be renamed).
+- Titles, routes and a module's subject can change freely. To retire an id, add `old → new` to
+  `SUBJECT_ALIASES` / `MODULE_ALIASES` (never delete entries); routes use `ROUTE_ALIASES`.
+- Anything stored (notes' `context`, favourites, hub filters, backups) holds ids, never names, and is
+  read through the resolvers (`resolveModuleId`, `resolveSubjectId`, `noteContext`).
+
 ## Add a learning module
-1. Add a `LearningModule` to `MODULES` in `src/hub/model/catalog.ts`: unique `id` (`<subject>.<kebab>`),
+1. Add a `LearningModule` to `MODULES` in `src/hub/model/catalog.ts`: a generated `id` (add a `MODULE_IDS` handle),
    `subject`, `title`, `summary`, `levels` (use `levelRange('g9','g12')`, add `'med'`/`'grad'` explicitly),
    `tags`. Start as `status: 'planned'` (shown muted) until it works.
 2. Build the app under its own folder (e.g. `src/apps/<subject>/<module>/`) exporting a component.

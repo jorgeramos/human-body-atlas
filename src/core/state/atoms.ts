@@ -56,7 +56,9 @@ export const notesLastExportAtom = atomWithStorage<string | null>('hb.notes.last
 // ── Personal notes browser filters
 export interface NotesFilterState {
   text: string;
-  subject: string;
+  topic: string;
+  /** Hub module id ('' = all modules). */
+  module: string;
   tags: string[];
   feature: string;
   sourceKind: SourceKind | '';
@@ -64,8 +66,8 @@ export interface NotesFilterState {
   hasMedia: boolean;
 }
 export const notesFilterAtom = atomWithStorage<NotesFilterState>(
-  'hb.notes.filter',
-  { text: '', subject: '', tags: [], feature: '', sourceKind: '', date: 'all', hasMedia: false },
+  'hb.notes.filter.v2',
+  { text: '', topic: '', module: '', tags: [], feature: '', sourceKind: '', date: 'all', hasMedia: false },
   undefined,
   opts,
 );

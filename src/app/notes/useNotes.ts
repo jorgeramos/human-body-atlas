@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DexieNotesRepository, type NotesRepository } from '@/core/storage/notes-db';
+import { DexieNotesRepository, NotesDb, type NotesRepository } from '@/core/storage/notes-db';
+import { MODULE_IDS, noteContext } from '@/hub/model/catalog';
 import type { Note } from '@/core/model/notes';
 import { findNode, subtreeIds } from '@/core/model/tree';
 import { structureForNode } from '@/modules/catalog';
@@ -7,7 +8,10 @@ import { useEngine } from '../useEngine';
 import { prettyName } from '@/core/render/engine';
 
 /** App-wide notes repository (IndexedDB). */
-export const notesRepo: NotesRepository = new DexieNotesRepository();
+/** Module whose notes get written by default (the only note-taking module so far). */
+export const DEFAULT_NOTE_CONTEXT = { module: MODULE_IDS.cardiovascular };
+
+export const notesRepo: NotesRepository = new DexieNotesRepository(new NotesDb('human-body-notes', noteContext, DEFAULT_NOTE_CONTEXT));
 
 export const newId = () => crypto.randomUUID();
 
