@@ -315,3 +315,17 @@ describe('canonicalFeatureIds', () => {
     expect(canonicalFeatureIds(['VH_M_aortic_arch', 'VH_F_aortic_arch', 'cv.wall', 'HRA_x'])).toEqual(['HRA_aortic_arch', 'cv.wall', 'HRA_x']);
   });
 });
+
+import { backupStatus } from '../../../src/core/model/notes';
+
+describe('backupStatus', () => {
+  const n = (updatedAt: string) => ({ ...createNote({}, new Date(updatedAt), () => updatedAt), updatedAt });
+  const now = new Date('2026-12-20T00:00:00Z');
+  it('classifies backup freshness', () => {
+    expect(backupStatus([], null, now)).toBe('none-needed');
+    expect(backupStatus([n('2026-12-01T00:00:00Z')], null, now)).toBe('never');
+    expect(backupStatus([n('2026-12-05T00:00:00Z')], '2026-12-10T00:00:00Z', now)).toBe('ok');
+    expect(backupStatus([n('2026-12-15T00:00:00Z')], '2026-12-10T00:00:00Z', now)).toBe('stale');
+    expect(backupStatus([n('2026-12-15T00:00:00Z')], '2026-12-14T00:00:00Z', now)).toBe('ok');
+  });
+});

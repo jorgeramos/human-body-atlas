@@ -233,3 +233,20 @@ export function parseBundle(raw: string): NotesBundle {
 export function canonicalFeatureIds(features: string[]): string[] {
   return [...new Set(features.map((f) => f.replace(/^VH_[MF]_/, 'HRA_')))];
 }
+
+export type BackupStatus = 'none-needed' | 'never' | 'stale' | 'ok';
+
+/**
+ * Should we nudge the user to export a backup?
+ *  - none-needed: no notes yet
+ *  - never: notes exist but no export recorded
+ *  - stale: notes changed since the last export AND the export is older than `days`
+ *  - ok otherwise
+ */
+export function backupStatus(notes: Note[], lastExport: string | null, now: Date, days = 7): BackupStatus {
+  if (notes.length === 0) return 'none-needed';
+  if (!lastExport) return 'never';
+  const changed = notes.some((n) => n.updatedAt > lastExport);
+  const ageDays = (now.getTime() - new Date(lastExport).getTime()) / 86_400_000;
+  return changed && ageDays >= days ? 'stale' : 'ok';
+}

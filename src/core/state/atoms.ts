@@ -50,6 +50,9 @@ export type RightTab = 'study' | 'notes';
 export const rightTabAtom = atomWithStorage<RightTab>('hb.rightTab', 'study', undefined, opts);
 export const cyclePanelOpenAtom = atomWithStorage<boolean>('hb.cyclePanel', true, undefined, opts);
 
+// ── Personal notes: last successful export (ISO), for backup reminders
+export const notesLastExportAtom = atomWithStorage<string | null>('hb.notes.lastExport', null, undefined, opts);
+
 // ── Personal notes browser filters
 export interface NotesFilterState {
   text: string;

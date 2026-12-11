@@ -6,7 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dateRange, facets, filterNotes, groupByDay, SOURCE_KINDS, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
-import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
+import { notesFilterAtom, notesLastExportAtom, selectedAtom } from '@/core/state/atoms';
+import { backupStatus } from '@/core/model/notes';
+import { useStoragePersistence } from './useStoragePersistence';
 import { exportNotes, importNotes } from '@/core/storage/notes-db';
 import { cn } from '@/lib/utils';
 import { useEngine } from '../useEngine';
@@ -34,6 +36,8 @@ export function NotesBrowser() {
   const expand = useFeatureExpander();
   const featureName = useFeatureName();
   const importRef = useRef<HTMLInputElement>(null);
+  const [lastExport, setLastExport] = useAtom(notesLastExportAtom);
+  const persisted = useStoragePersistence((notes ?? []).length > 0);
 
   const all = notes ?? [];
   const fac = useMemo(() => facets(all), [all]);
@@ -62,9 +66,10 @@ export function NotesBrowser() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `human-body-notes-${bundle.exportedAt.slice(0, 10)}.json`;
+    a.download = `study-hub-notes-${bundle.exportedAt.slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    setLastExport(bundle.exportedAt);
   };
 
   return (
@@ -172,9 +177,10 @@ export function NotesBrowser() {
           </div>
         ))}
       </div>
+      <BackupBanner status={backupStatus(all, lastExport, new Date())} lastExport={lastExport} persisted={persisted} onExport={download} />
       <div className="flex items-center gap-1.5 border-t p-2 text-[11px] text-muted-foreground">
         <span className="flex-1">
-          {filtered.length} of {all.length} notes · stored on this device
+          {filtered.length} of {all.length} notes · stored on this device{persisted ? ' (protected)' : ''}
         </span>
         <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={download} title="Export a backup (includes media)">
           <Download className="size-3" /> Export
@@ -260,6 +266,25 @@ export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function BackupBanner({ status, lastExport, persisted, onExport }: { status: ReturnType<typeof backupStatus>; lastExport: string | null; persisted: boolean; onExport: () => void }) {
+  if (status === 'none-needed' || status === 'ok') return null;
+  return (
+    <div className="mx-2 mb-2 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[11px]">
+      <Download className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+      <div className="flex-1">
+        <p className="font-medium text-foreground">{status === 'never' ? 'Back up your notes' : 'New notes since your last backup'}</p>
+        <p className="text-muted-foreground">
+          Notes live only in this browser{persisted ? '' : ' and may be cleared by the browser'}. Export a backup file
+          {lastExport ? ` (last: ${new Date(lastExport).toLocaleDateString()})` : ''} — it can be imported later into your account.
+        </p>
+      </div>
+      <Button size="sm" variant="secondary" className="h-6 px-2 text-[11px]" onClick={onExport}>
+        Export
+      </Button>
     </div>
   );
 }
