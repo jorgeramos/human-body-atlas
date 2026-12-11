@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai';
 import { useSelector } from '@xstate/react';
-import { EyeOff, Focus, ScanSearch, X } from 'lucide-react';
+import { EyeOff, LocateFixed, Spotlight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { selectedAtom } from '@/core/state/atoms';
@@ -71,10 +71,10 @@ export function StudyView() {
       </div>
       <div className="flex gap-1.5 p-2">
         <Button size="sm" variant="secondary" className="h-7 flex-1 text-xs" onClick={() => engine.focus(node.id)}>
-          <Focus className="size-3.5" /> Zoom
+          <LocateFixed className="size-3.5" /> Zoom
         </Button>
         <Button size="sm" variant={isolated ? 'default' : 'secondary'} className="h-7 flex-1 text-xs" onClick={() => toggleIsolate(node.id)}>
-          <ScanSearch className="size-3.5" /> {isolated ? 'Exit isolate' : 'Isolate'}
+          <Spotlight className="size-3.5" /> {isolated ? 'Exit isolate' : 'Isolate'}
         </Button>
         <Button size="sm" variant="secondary" className="h-7 flex-1 text-xs" onClick={() => engine.setVisible(node.id, false)}>
           <EyeOff className="size-3.5" /> Hide

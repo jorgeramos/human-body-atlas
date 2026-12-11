@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useSelector } from '@xstate/react';
-import { ChevronRight, Eye, EyeOff, Focus, PanelLeftClose, ScanSearch, Search } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, LocateFixed, PanelLeftClose, Search, Spotlight } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { matchesQuery, type TreeNode } from '@/core/model/tree';
 import { hiddenAtom, hoveredAtom, leftPanelOpenAtom, selectedAtom } from '@/core/state/atoms';
 import { Input } from '@/components/ui/input';
@@ -107,11 +108,11 @@ function Row({ node, depth, query, defaultOpen }: { node: TreeNode; depth: numbe
         <button className="min-w-0 flex-1 truncate text-left" onClick={() => engine.select(selected ? null : node.id)} onDoubleClick={() => engine.focus(node.id)}>
           {node.name}
         </button>
-        <IconBtn label="Zoom to" onClick={() => { engine.select(node.id); engine.focus(node.id); }}>
-          <Focus className="size-3.5" />
+        <IconBtn label="Zoom to this" onClick={() => { engine.select(node.id); engine.focus(node.id); }}>
+          <LocateFixed className="size-3.5" />
         </IconBtn>
-        <IconBtn label={isolated ? 'Exit isolate' : 'Isolate'} onClick={() => toggleIsolate(node.id)} persistent={isolated} active={isolated}>
-          <ScanSearch className="size-3.5" />
+        <IconBtn label={isolated ? 'Exit isolate (show everything again)' : 'Isolate — show only this'} onClick={() => toggleIsolate(node.id)} persistent={isolated} active={isolated}>
+          <Spotlight className="size-3.5" />
         </IconBtn>
         <IconBtn label={hiddenSelf ? 'Show' : 'Hide'} onClick={() => engine.setVisible(node.id, hiddenSelf)} persistent={hiddenSelf}>
           {hiddenSelf ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
@@ -136,20 +137,24 @@ function IconBtn({
   active?: boolean;
 }) {
   return (
-    <button
-      title={label}
-      aria-label={label}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={cn(
-        'grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground',
-        !persistent && 'opacity-0 group-hover:opacity-100',
-        active && 'bg-primary/25 text-foreground',
-      )}
-    >
-      {children}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={label}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick();
+          }}
+          className={cn(
+            'grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground',
+            !persistent && 'opacity-0 group-hover:opacity-100',
+            active && 'bg-primary/25 text-foreground',
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
   );
 }
