@@ -66,12 +66,15 @@ export class CardioRuntime {
   private parents = new Map<string, string | null>();
 
   private readonly bbox: Box;
+  /** Limb landmarks: measured from this body's skin (fallback: mapped from the male reference). */
+  private readonly limb: Record<keyof typeof LIMB, Vec3>;
 
   constructor(
     private readonly engine: Engine,
-    profile: { bbox: Box; centerlines: RawCenterlines },
+    profile: { bbox: Box; centerlines: RawCenterlines; limb?: Record<keyof typeof LIMB, number[]> },
   ) {
     this.bbox = profile.bbox;
+    this.limb = (profile.limb as Record<keyof typeof LIMB, Vec3> | undefined) ?? mapAll(LIMB, REFERENCE_BBOX, profile.bbox);
     this.timing = timingFor(engine.store.get(heartRateAtom));
     const raw = profile.centerlines;
     const pts: Record<string, Vec3[]> = {};
@@ -151,7 +154,7 @@ export class CardioRuntime {
         leftExternalIliacVeinStart: pick(this.end('external_iliac_vein_L', 'start'), this.end('common_iliac_vein_L', 'start'), this.ref([0.06, 0.06, 0.04])),
         rightExternalIliacVeinStart: pick(this.end('external_iliac_vein_R', 'start'), this.end('common_iliac_vein_R', 'start'), this.ref([-0.05, 0.06, 0.04])),
       },
-      mapAll(LIMB, REFERENCE_BBOX, this.bbox),
+      this.limb,
       (p) => this.ref(p),
     );
     const root = new Group();

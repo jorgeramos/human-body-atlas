@@ -8,6 +8,8 @@ export interface BodyAssets {
   /** Folder under public/models/hra/. */
   modelDir: string;
   bbox: Box;
+  /** Limb landmarks (left side) measured from this body's skin by the asset pipeline. */
+  limb: Record<'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle', number[]>;
   centerlines: () => Promise<Record<string, { points: number[][]; radius: number }>>;
 }
 
@@ -18,12 +20,14 @@ export const BODY_ASSETS: Record<string, BodyAssets> = {
     id: 'male',
     modelDir: 'male',
     bbox: maleMetrics.bbox,
+    limb: maleMetrics.limb,
     centerlines: () => import('../cardiovascular/data/centerlines.male.json').then((m) => m.default),
   },
   female: {
     id: 'female',
     modelDir: 'female',
     bbox: femaleMetrics.bbox,
+    limb: femaleMetrics.limb,
     centerlines: () => import('../cardiovascular/data/centerlines.female.json').then((m) => m.default),
   },
 };

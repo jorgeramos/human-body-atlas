@@ -73,6 +73,56 @@ const PROFILES = [
   },
 ];
 
+/** Male reference limb landmarks (left side) — mirror of src/modules/cardiovascular/logic/limb-vessels.ts#LIMB. */
+const REF_LIMB = {
+  shoulder: [0.19, 0.55, -0.02],
+  elbow: [0.31, 0.27, -0.01],
+  wrist: [0.43, 0.04, 0.01],
+  hip: [0.1, -0.06, 0.03],
+  knee: [0.148, -0.42, -0.03],
+  ankle: [0.195, -0.83, -0.06],
+};
+const REF_BBOX = { min: [-0.5236, -0.9146, -0.1606], max: [0.523, 0.9149, 0.1556] };
+
+const mapRef = (p, to) => p.map((v, k) => to.min[k] + ((v - REF_BBOX.min[k]) / (REF_BBOX.max[k] - REF_BBOX.min[k])) * (to.max[k] - to.min[k]));
+const sub = (a, b) => a.map((v, k) => v - b[k]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => {
+  const l = Math.hypot(...a) || 1;
+  return a.map((v) => v / l);
+};
+
+/**
+ * Measure limb landmarks on a skin mesh: start from the bbox-mapped male reference, then
+ * snap each joint to the centroid of the skin ring around the limb axis (a few iterations).
+ * Shoulder and hip are kept from the mapping (their rings merge with the trunk).
+ */
+function measureLimb(positions, bbox) {
+  const P = [];
+  for (let i = 0; i < positions.length; i += 3) if (positions[i] > 0.02) P.push([positions[i], positions[i + 1], positions[i + 2]]);
+  const L = Object.fromEntries(Object.entries(REF_LIMB).map(([k, v]) => [k, mapRef(v, bbox)]));
+  const ring = (c, axis, halfWidth = 0.012, maxR = 0.075) => {
+    let n = 0;
+    const s = [0, 0, 0];
+    for (const p of P) {
+      const d = sub(p, c);
+      const along = dot(d, axis);
+      if (Math.abs(along) > halfWidth) continue;
+      const radial = Math.hypot(d[0] - axis[0] * along, d[1] - axis[1] * along, d[2] - axis[2] * along);
+      if (radial > maxR) continue;
+      s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; n++;
+    }
+    return n > 20 ? s.map((v) => v / n) : c;
+  };
+  for (let iter = 0; iter < 3; iter++) {
+    L.elbow = ring(L.elbow, norm(sub(L.wrist, L.shoulder)));
+    L.wrist = ring(L.wrist, norm(sub(L.wrist, L.elbow)), 0.01, 0.05);
+    L.knee = ring(L.knee, norm(sub(L.ankle, L.hip)), 0.012, 0.085);
+    L.ankle = ring(L.ankle, norm(sub(L.ankle, L.knee)), 0.01, 0.055);
+  }
+  return Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.map((x) => +x.toFixed(4))]));
+}
+
 /** VH_F_left_ventricle → HRA_heart_left_ventricle (unique per file: duplicates get a suffix). */
 function canonical(raw, profile) {
   const bare = raw.replace(new RegExp(`^${profile.prefix}_`), '');
@@ -212,7 +262,9 @@ async function processProfile(io, profile, maleMetrics) {
           }
         }
       }
-      metrics = { bbox: { min: min.map((x) => +x.toFixed(4)), max: max.map((x) => +x.toFixed(4)) } };
+      const bbox = { min: min.map((x) => +x.toFixed(4)), max: max.map((x) => +x.toFixed(4)) };
+      const pos = doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('POSITION').getArray();
+      metrics = { bbox, limb: measureLimb(pos, bbox) };
     }
     if (m.centerlines) {
       for (const node of doc.getRoot().listNodes()) {

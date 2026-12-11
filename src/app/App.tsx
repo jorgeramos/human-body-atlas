@@ -49,7 +49,7 @@ function Atlas() {
     Promise.all([engine.load(modelsFor(assets.modelDir)), assets.centerlines()])
       .then(([, centerlines]) => {
         if (cancelled) return;
-        cardio = new CardioRuntime(engine, { bbox: assets.bbox, centerlines });
+        cardio = new CardioRuntime(engine, { bbox: assets.bbox, limb: assets.limb, centerlines });
         setReady({ engine, cardio });
       })
       .catch((err: unknown) => {
