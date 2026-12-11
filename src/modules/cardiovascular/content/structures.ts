@@ -1,4 +1,5 @@
 import type { StructureDef } from '../../../core/model/types';
+import { onlyFor } from '../../../core/model/profiles';
 
 /**
  * Reference study content (textbook-level, written for medical students).
@@ -270,6 +271,39 @@ export const CV_STRUCTURES: StructureDef[] = [
       'Infective endocarditis: vegetations on valves (S. aureus in IV drug users / acute; viridans streptococci on damaged valves / subacute) — fever + new murmur, Janeway lesions, Osler nodes, Roth spots.',
       'Subendocardial ischaemia occurs first in demand ischaemia (stable angina, stress test → ST depression).',
     ],
+  },
+  {
+    id: 'cv.chordae-tendineae',
+    name: 'Chordae tendineae',
+    aka: ['heart strings', 'tendinous cords'],
+    layer: 'cv.septum',
+    category: 'Valve apparatus',
+    region: 'Heart',
+    summary:
+      'Fibrous cords (collagen covered by endocardium) running from the papillary muscles to the free edges and ventricular surfaces of the mitral and tricuspid leaflets. Together with the papillary muscles they keep the AV leaflets from everting into the atria during systole.',
+    facts: [
+      'Each papillary muscle sends chordae to two adjacent leaflets, so each leaflet is tethered to two papillary muscles.',
+      'Semilunar valves have no chordae — their cusps are supported by their cup shape and the sinuses.',
+    ],
+    clinical: [
+      'Ruptured chordae (myxomatous degeneration, endocarditis) → flail leaflet and acute mitral regurgitation.',
+      'Mitral valve repair often replaces chordae with artificial (Gore-Tex) neochords.',
+    ],
+  },
+  {
+    id: 'cv.cardiac-skeleton',
+    name: 'Fibrous skeleton of the heart',
+    aka: ['cardiac skeleton', 'annulus fibrosus', 'fibrous trigones'],
+    layer: 'cv.valves',
+    category: 'Connective tissue',
+    region: 'Heart',
+    summary:
+      'Dense collagenous framework in the plane of the valves: four fibrous rings (annuli) around the valve orifices joined by the right and left fibrous trigones and the membranous septum. It anchors the valves and myocardium and electrically insulates the atria from the ventricles.',
+    facts: [
+      'The only normal electrical path through it is the bundle of His (through the right fibrous trigone / central fibrous body).',
+      'Keeps the valve orifices from over-dilating.',
+    ],
+    clinical: ['Accessory pathways crossing it (e.g. bundle of Kent) cause pre-excitation (Wolff–Parkinson–White).', 'Calcification of the mitral annulus is common in the elderly and can cause conduction block.'],
   },
   // ───────────── Valves ─────────────
   {
@@ -999,6 +1033,27 @@ export const CV_STRUCTURES: StructureDef[] = [
     summary: 'The ophthalmic artery (first branch of the internal carotid) gives the central retinal artery; ophthalmic veins drain to the cavernous sinus.',
     facts: ['The central retinal artery is an end-artery.', 'Facial veins connect to ophthalmic veins without valves — the "danger triangle" of the face.'],
     clinical: ['Central retinal artery occlusion: sudden painless monocular vision loss with a cherry-red spot.', 'Amaurosis fugax (transient monocular blindness) signals carotid emboli.'],
+    oxygenation: 'mixed',
+  },
+  // ───────────── Profile-specific ─────────────
+  {
+    id: 'cv.uterine-vessels',
+    name: 'Uterine artery & vein',
+    aka: ['uterine artery', 'uterine vein', 'uterine vessels'],
+    layer: 'cv.arteries',
+    category: 'Artery / vein',
+    region: 'Pelvis',
+    availability: onlyFor('female'),
+    summary:
+      'The uterine artery, a branch of the anterior division of the internal iliac artery, runs medially in the base of the broad ligament to the cervix, then ascends tortuously along the lateral uterus, anastomosing with the ovarian artery. Uterine veins drain to the internal iliac veins.',
+    facts: [
+      '"Water under the bridge": the ureter passes beneath the uterine artery ~2 cm lateral to the cervix.',
+      'Spiral arteries (from radial branches) remodel in pregnancy to supply the placenta; uterine blood flow rises to ~500–750 mL/min at term.',
+    ],
+    clinical: [
+      'Risk of ureteric injury when clamping the uterine artery during hysterectomy.',
+      'Uterine artery embolization treats fibroids and postpartum haemorrhage.',
+    ],
     oxygenation: 'mixed',
   },
   // ───────────── Schematic limb / neck vessels ─────────────

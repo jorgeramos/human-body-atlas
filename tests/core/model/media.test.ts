@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mediaFor, MEDIA_KIND_LABEL, type MediaItem } from '../../../src/core/model/media';
+import { mediaFor, MEDIA_KIND_LABEL, relatedMedia, type MediaItem } from '../../../src/core/model/media';
 import { validateContent } from '../../../src/core/model/validation';
 import { moduleContent, structure } from './fixtures';
 
@@ -41,6 +41,31 @@ describe('media', () => {
       'media "m.media.noscene" is scene3d without sceneId',
       'media "m.media.nourl" needs a url',
       'media "m.media.ghost" references unknown "m.ghost"',
+    ]);
+  });
+
+  it('relatedMedia: explicit links first, then shared structures', () => {
+    const a = item('m.media.a', ['m.x'], { related: ['m.media.c', 'm.media.missing'] });
+    const b = item('m.media.b', ['m.x']);
+    const c = item('m.media.c', ['m.y']);
+    const d = item('m.media.d', ['m.z']);
+    expect(relatedMedia([a, b, c, d], a).map((m) => m.id)).toEqual(['m.media.c', 'm.media.b']);
+    expect(relatedMedia([a, b, c, d], d)).toEqual([]);
+  });
+
+  it('validateContent checks related links and availability', () => {
+    const base = moduleContent({ structures: [structure('m.a')] });
+    const errors = validateContent({
+      ...base,
+      media: [
+        item('m.media.self', ['m.a'], { related: ['m.media.self', 'm.media.nope'] }),
+        item('m.media.only', ['m.a'], { availability: { scope: 'profiles', profiles: ['alien'] } }),
+      ],
+    });
+    expect(errors).toEqual([
+      'media "m.media.self" relates to itself',
+      'media "m.media.self" relates to unknown "m.media.nope"',
+      'media "m.media.only": unknown body profile "alien"',
     ]);
   });
 });

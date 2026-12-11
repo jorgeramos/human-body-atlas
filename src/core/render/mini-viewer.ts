@@ -5,6 +5,7 @@ import {
   HemisphereLight,
   Mesh,
   MeshPhysicalMaterial,
+  Object3D,
   PerspectiveCamera,
   PMREMGenerator,
   Raycaster,
@@ -21,6 +22,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Exhibit, ExhibitHotspot } from './exhibit';
 import { applyNavMode, attachTrackpadGestures, type NavMode } from './nav';
+import { stackCallouts } from '../model/callouts';
 
 /**
  * Standalone viewer for media: interactive exhibits and user 3D models.
@@ -36,6 +38,10 @@ export class MiniViewer {
   private exhibit: Exhibit | null = null;
   private owner = new Map<Mesh, ExhibitHotspot>();
   private labelEls = new Map<string, HTMLElement>();
+  /** Atlas-style callouts: a left column of labels with leader lines drawn in SVG. */
+  private overlay = document.createElement('div');
+  private svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  private callouts: { id: string; el: HTMLElement; anchor: Object3D; line: SVGPathElement; dot: SVGCircleElement }[] = [];
   private raf = 0;
   private last = performance.now();
   private down = new Vector2();
@@ -56,6 +62,10 @@ export class MiniViewer {
     host.appendChild(this.renderer.domElement);
     Object.assign(this.labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
     host.appendChild(this.labels.domElement);
+    Object.assign(this.overlay.style, { position: 'absolute', inset: '0', pointerEvents: 'none', overflow: 'hidden' });
+    Object.assign(this.svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible' });
+    this.overlay.appendChild(this.svg);
+    host.appendChild(this.overlay);
     this.scene.environment = new PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.45;
     const key = new DirectionalLight(0xffffff, 1.1);
@@ -119,29 +129,40 @@ export class MiniViewer {
       });
       const div = document.createElement('div');
       const callout = h.index != null;
-      div.className = callout ? 'hotspot callout' : 'hotspot flex items-center gap-1.5';
       div.style.setProperty('--hs-color', h.color ?? '#fff');
-      if (callout) {
-        div.innerHTML = `<span class="callout-text"><span class="callout-title"><b class="callout-num"></b><span class="callout-name"></span></span><span class="callout-desc"></span></span><span class="callout-line"></span><span class="dot"></span>`;
-        div.querySelector('.callout-num')!.textContent = String(h.index);
-        div.querySelector('.callout-name')!.textContent = h.name;
-        div.querySelector('.callout-desc')!.textContent = h.description ?? '';
-      } else {
-        div.innerHTML = `<span class="dot"></span><span class="tag"></span>`;
-        div.querySelector('.tag')!.textContent = h.name;
-      }
       div.addEventListener('click', (e) => {
         e.stopPropagation();
         this.select(h.id);
       });
-      const label = new CSS2DObject(div);
-      // Callouts hang to the LEFT of their anchor (dot at the right end).
-      if (callout) label.center.set(1, 0.5);
-      h.object.add(label);
-      if (h.anchor) label.position.set(...h.anchor);
+      const anchor = new Object3D();
+      if (h.anchor) anchor.position.set(...h.anchor);
       else {
         const box = new Box3().setFromObject(h.object);
-        label.position.copy(h.object.worldToLocal(box.getCenter(new Vector3()).setZ(box.max.z)));
+        anchor.position.copy(h.object.worldToLocal(box.getCenter(new Vector3()).setZ(box.max.z)));
+      }
+      h.object.add(anchor);
+      if (callout) {
+        div.className = 'hotspot callout-text';
+        div.style.position = 'absolute';
+        div.innerHTML = `<span class="callout-title"><b class="callout-num"></b><span class="callout-name"></span></span><span class="callout-desc"></span>`;
+        div.querySelector('.callout-num')!.textContent = String(h.index);
+        div.querySelector('.callout-name')!.textContent = h.name;
+        div.querySelector('.callout-desc')!.textContent = h.description ?? '';
+        this.overlay.appendChild(div);
+        const ns = 'http://www.w3.org/2000/svg';
+        const line = document.createElementNS(ns, 'path');
+        line.setAttribute('class', 'callout-leader');
+        const dot = document.createElementNS(ns, 'circle');
+        dot.setAttribute('r', '4');
+        dot.setAttribute('class', 'callout-dot');
+        dot.style.setProperty('--hs-color', h.color ?? '#fff');
+        this.svg.append(line, dot);
+        this.callouts.push({ id: h.id, el: div, anchor, line, dot });
+      } else {
+        div.className = 'hotspot flex items-center gap-1.5';
+        div.innerHTML = `<span class="dot"></span><span class="tag"></span>`;
+        div.querySelector('.tag')!.textContent = h.name;
+        anchor.add(new CSS2DObject(div));
       }
       this.labelEls.set(h.id, div);
     }
@@ -211,6 +232,12 @@ export class MiniViewer {
     this.exhibit.root.traverse((o) => {
       if (o instanceof CSS2DObject) o.element.remove();
     });
+    for (const c of this.callouts) {
+      c.el.remove();
+      c.line.remove();
+      c.dot.remove();
+    }
+    this.callouts = [];
     this.exhibit.dispose?.();
     this.exhibit = null;
     this.owner.clear();
@@ -241,5 +268,33 @@ export class MiniViewer {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    this.layoutCallouts();
   };
+
+  private readonly tmp = new Vector3();
+
+  /** Column of labels on the left, each joined to its anchor by an elbow leader line. */
+  private layoutCallouts(): void {
+    if (!this.callouts.length) return;
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    const pts = this.callouts.map((c) => {
+      c.anchor.getWorldPosition(this.tmp).project(this.camera);
+      return { c, x: (this.tmp.x * 0.5 + 0.5) * w, y: (-this.tmp.y * 0.5 + 0.5) * h, vis: this.tmp.z < 1, lh: c.el.offsetHeight, lw: c.el.offsetWidth };
+    });
+    const minX = Math.min(...pts.map((p) => p.x));
+    const maxW = Math.max(...pts.map((p) => p.lw));
+    const right = Math.max(maxW + 10, Math.min(minX - 48, w * 0.42));
+    const ys = stackCallouts(pts.map((p) => ({ id: p.c.id, y: p.y, h: p.lh })), 8, h - 8, 6);
+    for (const p of pts) {
+      const y = ys[p.c.id]!;
+      p.c.el.style.transform = `translate(${right - p.lw}px, ${y - p.lh / 2}px)`;
+      p.c.el.style.visibility = p.vis ? '' : 'hidden';
+      const elbow = right + 14;
+      p.c.line.setAttribute('d', `M ${right} ${y} L ${elbow} ${y} L ${p.x} ${p.y}`);
+      p.c.line.style.visibility = p.vis ? '' : 'hidden';
+      p.c.dot.setAttribute('cx', String(p.x));
+      p.c.dot.setAttribute('cy', String(p.y));
+    }
+  }
 }

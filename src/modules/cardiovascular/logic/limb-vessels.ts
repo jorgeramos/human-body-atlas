@@ -45,7 +45,6 @@ export const LIMB = {
   ankle: [0.195, -0.83, -0.06] as Vec3,
 };
 
-const mx = (p: Vec3, s: Side): Vec3 => [p[0] * s, p[1], p[2]];
 
 /**
  * Point along a limb segment a→b at fraction t, offset `lat` toward the lateral
@@ -63,9 +62,18 @@ export function along(a: Vec3, b: Vec3, t: number, lat: number, ant: number, s: 
   return [x * s, y, z];
 }
 
-export function limbVessels(an: Anchors): ProcVessel[] {
+/**
+ * @param limb  limb landmarks (left side) in the target body's frame
+ * @param frame maps a male-reference point into the target body's frame (identity for male)
+ */
+export function limbVessels(
+  an: Anchors,
+  limb: Record<keyof typeof LIMB, Vec3> = LIMB,
+  frame: (p: Vec3) => Vec3 = (p) => p,
+): ProcVessel[] {
+  const mx = (p: Vec3, s: Side): Vec3 => frame([p[0] * s, p[1], p[2]]);
   const out: ProcVessel[] = [];
-  const { shoulder: S, elbow: E, wrist: W, hip: H, knee: K, ankle: A } = LIMB;
+  const { shoulder: S, elbow: E, wrist: W, hip: H, knee: K, ankle: A } = limb;
 
   for (const s of [1, -1] as Side[]) {
     const p = s === 1 ? 'l' : 'r';

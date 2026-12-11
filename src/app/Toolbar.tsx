@@ -1,14 +1,12 @@
 import { useAtom } from 'jotai';
 import { Activity, Heart, Moon, PersonStanding, Sun, Tag } from 'lucide-react';
-import { Vector3 } from 'three';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { cyclePanelOpenAtom, labelsAtom, themeAtom } from '@/core/state/atoms';
-import { CARDIOVASCULAR } from '@/modules/cardiovascular/content';
+import { bodyProfileAtom, cyclePanelOpenAtom, labelsAtom, themeAtom } from '@/core/state/atoms';
+import { BODY_PROFILES } from '@/core/model/profiles';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useEngine } from './useEngine';
 import { useMachines } from './machines';
-
-const view = (id: string) => CARDIOVASCULAR.views.find((v) => v.id === id)!;
 
 export function Toolbar() {
   const engine = useEngine();
@@ -16,14 +14,23 @@ export function Toolbar() {
   const [theme, setTheme] = useAtom(themeAtom);
   const [labels, setLabels] = useAtom(labelsAtom);
   const [cycleOpen, setCycleOpen] = useAtom(cyclePanelOpenAtom);
-  const go = (id: string) => {
-    const v = view(id);
+  const [profile, setProfile] = useAtom(bodyProfileAtom);
+  const go = (id: 'body' | 'heart-anterior' | 'heart-posterior') => {
     isolate.send({ type: 'EXIT' });
-    engine.flyTo(new Vector3(...v.position), new Vector3(...v.target));
+    if (id === 'body') engine.resetView();
+    else engine.viewFrom('heart', id === 'heart-anterior' ? [0.25, 0.12, 1] : [-0.15, 0.15, -1], 1.6);
   };
 
   return (
     <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-card/85 p-1 shadow-lg backdrop-blur-md">
+      <ToggleGroup type="single" size="sm" value={profile} onValueChange={(v) => v && setProfile(v)} aria-label="Body profile">
+        {BODY_PROFILES.map((p) => (
+          <ToggleGroupItem key={p.id} value={p.id} className="h-8 px-2.5 text-xs" title={p.description}>
+            {p.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <Separator orientation="vertical" className="mx-1 h-5" />
       <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => go('body')}>
         <PersonStanding className="size-4" /> Full body
       </Button>

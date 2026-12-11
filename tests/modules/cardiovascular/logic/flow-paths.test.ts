@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../../src/core/model/types';
-import centerlinesJson from '../../../../src/modules/cardiovascular/data/centerlines.json';
+import centerlinesJson from '../../../../src/modules/cardiovascular/data/centerlines.male.json';
 import {
   dist,
   FLOW_RULES,
@@ -60,34 +60,34 @@ describe('orient', () => {
 
 describe('vessel classification', () => {
   it.each([
-    ['VH_M_portal_vein', 'portal'],
-    ['VH_M_left_branch_of_portal_vein', 'portal'],
-    ['VH_M_superior_mesenteric_vein', 'portal'],
-    ['VH_M_splenic_vein', 'portal'],
-    ['VH_M_left_colic_vein', 'portal'],
-    ['VH_M_sigmoid_vein', 'portal'],
-    ['VH_M_superior_rectal_vein', 'portal'],
-    ['VH_M_inferior_pancreaticoduodenal_vein', 'portal'],
-    ['VH_M_cystic_vein', 'portal'],
-    ['VH_M_ileocolic_vein', 'portal'],
-    ['VH_M_middle_rectal_vein_L', 'vein'],
-    ['VH_M_superior_vena_cava', 'vein'],
-    ['VH_M_coronary_sinus', 'vein'],
-    ['VH_M_pulmonary_vein_L_sup', 'vein'],
-    ['VH_M_ascending_aorta', 'artery'],
-    ['VH_M_ileocolic_artery', 'artery'],
-    ['VH_M_Pulmonary_Trunk', 'artery'],
+    ['HRA_portal_vein', 'portal'],
+    ['HRA_left_branch_of_portal_vein', 'portal'],
+    ['HRA_superior_mesenteric_vein', 'portal'],
+    ['HRA_splenic_vein', 'portal'],
+    ['HRA_left_colic_vein', 'portal'],
+    ['HRA_sigmoid_vein', 'portal'],
+    ['HRA_superior_rectal_vein', 'portal'],
+    ['HRA_inferior_pancreaticoduodenal_vein', 'portal'],
+    ['HRA_cystic_vein', 'portal'],
+    ['HRA_ileocolic_vein', 'portal'],
+    ['HRA_middle_rectal_vein_L', 'vein'],
+    ['HRA_superior_vena_cava', 'vein'],
+    ['HRA_coronary_sinus', 'vein'],
+    ['HRA_pulmonary_vein_L_sup', 'vein'],
+    ['HRA_ascending_aorta', 'artery'],
+    ['HRA_ileocolic_artery', 'artery'],
+    ['HRA_Pulmonary_Trunk', 'artery'],
   ])('vesselKind(%s) = %s', (name, kind) => {
     expect(vesselKind(name)).toBe(kind);
   });
 
   it.each([
-    ['VH_M_pulmonary_vein_R_inf', 'oxygenated'],
-    ['VH_M_pulmonary_artery_L', 'deoxygenated'],
-    ['VH_M_PULMONARY_TRUNK', 'deoxygenated'],
-    ['VH_M_ascending_aorta', 'oxygenated'],
-    ['VH_M_superior_vena_cava', 'deoxygenated'],
-    ['VH_M_portal_vein', 'deoxygenated'],
+    ['HRA_pulmonary_vein_R_inf', 'oxygenated'],
+    ['HRA_pulmonary_artery_L', 'deoxygenated'],
+    ['HRA_PULMONARY_TRUNK', 'deoxygenated'],
+    ['HRA_ascending_aorta', 'oxygenated'],
+    ['HRA_superior_vena_cava', 'deoxygenated'],
+    ['HRA_portal_vein', 'deoxygenated'],
   ])('vesselOxygenation(%s) = %s', (name, ox) => {
     expect(vesselOxygenation(name)).toBe(ox);
   });
@@ -95,26 +95,26 @@ describe('vessel classification', () => {
 
 describe('ruleFor', () => {
   it('returns the explicit rule when listed', () => {
-    expect(ruleFor('VH_M_ascending_aorta')).toEqual({ kind: 'from-point', point: LANDMARKS.heart });
-    expect(ruleFor('VH_M_splenic_vein')).toBe(FLOW_RULES['VH_M_splenic_vein']);
+    expect(ruleFor('HRA_ascending_aorta')).toEqual({ kind: 'from-point', point: LANDMARKS.heart });
+    expect(ruleFor('HRA_splenic_vein')).toBe(FLOW_RULES['HRA_splenic_vein']);
   });
 
   it('defaults arteries to flow from the aorta and veins into the cavae', () => {
-    expect(ruleFor('VH_M_mystery_artery')).toEqual({
+    expect(ruleFor('HRA_mystery_artery')).toEqual({
       kind: 'from-vessels',
-      vessels: ['VH_M_ascending_aorta', 'VH_M_aortic_arch', 'VH_M_descending_aorta_a', 'VH_M_descending_aorta_b'],
+      vessels: ['HRA_ascending_aorta', 'HRA_aortic_arch', 'HRA_descending_aorta_a', 'HRA_descending_aorta_b'],
     });
-    expect(ruleFor('VH_M_mystery_vein')).toEqual({
+    expect(ruleFor('HRA_mystery_vein')).toEqual({
       kind: 'to-vessels',
-      vessels: ['VH_M_superior_vena_cava', 'VH_M_inferior_vena_cava_a', 'VH_M_inferior_vena_cava_b'],
+      vessels: ['HRA_superior_vena_cava', 'HRA_inferior_vena_cava_a', 'HRA_inferior_vena_cava_b'],
     });
-    expect(ruleFor('VH_M_mystery_portal_thing').kind).toBe('to-vessels');
+    expect(ruleFor('HRA_mystery_portal_thing').kind).toBe('to-vessels');
   });
 
   it('every vessel referenced by a rule follows the VH_M naming', () => {
     for (const rule of Object.values(FLOW_RULES)) {
       if (rule.kind === 'from-vessels' || rule.kind === 'to-vessels') {
-        for (const v of rule.vessels) expect(v.startsWith('VH_M_')).toBe(true);
+        for (const v of rule.vessels) expect(v.startsWith('HRA_')).toBe(true);
       }
     }
   });
@@ -128,7 +128,7 @@ describe('orientAll on the real centerlines', () => {
   const scrambled: Record<string, Vec3[]> = {};
   Object.entries(input).forEach(([k, pts], i) => (scrambled[k] = i % 2 ? [...pts].reverse() : pts));
   const out = orientAll(scrambled);
-  const H = (s: string) => `VH_M_${s}`;
+  const H = (s: string) => `HRA_${s}`;
   const first = (s: string) => out[H(s)]![0]!;
   const last = (s: string) => out[H(s)]!.at(-1)!;
 
@@ -164,5 +164,13 @@ describe('orientAll on the real centerlines', () => {
       if (rule.kind === 'from-vessels') expect(da, name).toBeLessThanOrEqual(db);
       else expect(da, name).toBeGreaterThanOrEqual(db);
     }
+  });
+});
+
+describe('orientAll with a different body frame', () => {
+  it('uses the given landmarks', () => {
+    const lm = { heart: [10, 0, 0] as const, portaHepatis: [0, 0, 0] as const, orbitBack: [0, 0, 0] as const };
+    const out = orientAll({ HRA_ascending_aorta: [[0, 0, 0], [9, 0, 0]] }, lm);
+    expect(out.HRA_ascending_aorta![0]).toEqual([9, 0, 0]);
   });
 });

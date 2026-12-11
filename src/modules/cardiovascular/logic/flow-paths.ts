@@ -15,13 +15,20 @@ export type FlowRule =
   | { kind: 'to-vessels'; vessels: string[] };
 
 /** Landmarks in the HRA VH_M frame (metres). */
-export const LANDMARKS = {
-  heart: [0.02, 0.475, 0.045] as Vec3,
-  portaHepatis: [-0.03, 0.37, 0.025] as Vec3,
-  orbitBack: [0, 0.81, 0] as Vec3,
+export interface Landmarks {
+  heart: Vec3;
+  portaHepatis: Vec3;
+  orbitBack: Vec3;
+}
+
+/** Male (VH_M) reference landmarks; other bodies map these through their own frame. */
+export const LANDMARKS: Landmarks = {
+  heart: [0.02, 0.475, 0.045],
+  portaHepatis: [-0.03, 0.37, 0.025],
+  orbitBack: [0, 0.81, 0],
 };
 
-const N = (s: string) => `VH_M_${s}`;
+const N = (s: string) => `HRA_${s}`;
 const from = (...v: string[]): FlowRule => ({ kind: 'from-vessels', vessels: v.map(N) });
 const to = (...v: string[]): FlowRule => ({ kind: 'to-vessels', vessels: v.map(N) });
 
@@ -29,10 +36,12 @@ const PORTAL = to('portal_vein', 'hepatic_portal_vein');
 const IMV = to('inferior_mesenteric_vein');
 const SMV = to('superior_mesenteric_vein');
 
-export const FLOW_RULES: Record<string, FlowRule> = {
+/** Flow rules for a body, given its landmarks. */
+export function flowRules(lm: Landmarks): Record<string, FlowRule> {
+  return {
   // Arteries — leave the heart
-  [N('ascending_aorta')]: { kind: 'from-point', point: LANDMARKS.heart },
-  [N('pulmonary_trunk')]: { kind: 'from-point', point: LANDMARKS.heart },
+  [N('ascending_aorta')]: { kind: 'from-point', point: lm.heart },
+  [N('pulmonary_trunk')]: { kind: 'from-point', point: lm.heart },
   [N('aortic_arch')]: from('ascending_aorta'),
   [N('descending_aorta_a')]: from('aortic_arch'),
   [N('descending_aorta_b')]: from('descending_aorta_a'),
@@ -47,9 +56,13 @@ export const FLOW_RULES: Record<string, FlowRule> = {
   [N('left_coronary_artery')]: from('ascending_aorta'),
   [N('right_coronary_artery')]: from('ascending_aorta'),
   [N('left_anterior_descending_artery')]: from('left_coronary_artery'),
-  [N('diagonal_branch_of_left_anterior_descending_artery')]: from('left_coronary_artery'),
+  [N('left_circumflex_artery')]: from('left_coronary_artery'),
+  [N('diagonal_branch_of_left_anterior_descending_artery')]: from('left_anterior_descending_artery'),
+  [N('posterior_left_ventricular_branch')]: from('left_circumflex_artery'),
+  [N('left_posterior_descending_branch_of_circumflex_branch_of_left_coronary_artery')]: from('left_circumflex_artery'),
+  [N('left_marginal_vein')]: to('coronary_sinus'),
   [N('diagonal_branch_of_anterior_descending_branch_of_left_coronary_artery')]: from('left_anterior_descending_artery'),
-  [N('left_marginal_branch')]: from('diagonal_branch_of_left_anterior_descending_artery'),
+  [N('left_marginal_branch')]: from('left_circumflex_artery'),
   [N('right_marginal_artery')]: from('right_coronary_artery'),
   [N('right_posterior_descending_artery')]: from('right_coronary_artery'),
   [N('celiac_trunk')]: from('descending_aorta_b'),
@@ -74,20 +87,20 @@ export const FLOW_RULES: Record<string, FlowRule> = {
   [N('sigmoid_artery_b')]: from('inferior_mesenteric_artery'),
   [N('sigmoid_artery_c')]: from('inferior_mesenteric_artery'),
   [N('marginal_artery_of_Drummond')]: from('superior_mesenteric_artery'),
-  [N('opthalmic_artery_L')]: { kind: 'from-point', point: LANDMARKS.orbitBack },
-  [N('opthalmic_artery_R')]: { kind: 'from-point', point: LANDMARKS.orbitBack },
-  [N('central_retinal_artery_L')]: { kind: 'from-point', point: LANDMARKS.orbitBack },
-  [N('central_retinal_artery_R')]: { kind: 'from-point', point: LANDMARKS.orbitBack },
+  [N('opthalmic_artery_L')]: { kind: 'from-point', point: lm.orbitBack },
+  [N('opthalmic_artery_R')]: { kind: 'from-point', point: lm.orbitBack },
+  [N('central_retinal_artery_L')]: { kind: 'from-point', point: lm.orbitBack },
+  [N('central_retinal_artery_R')]: { kind: 'from-point', point: lm.orbitBack },
   // Veins — return to the heart
-  [N('superior_vena_cava')]: { kind: 'to-point', point: LANDMARKS.heart },
-  [N('inferior_vena_cava_a')]: { kind: 'to-point', point: LANDMARKS.heart },
+  [N('superior_vena_cava')]: { kind: 'to-point', point: lm.heart },
+  [N('inferior_vena_cava_a')]: { kind: 'to-point', point: lm.heart },
   [N('inferior_vena_cava_b')]: to('inferior_vena_cava_a'),
-  [N('pulmonary_vein_R_inf')]: { kind: 'to-point', point: LANDMARKS.heart },
-  [N('pulmonary_vein_R_sup')]: { kind: 'to-point', point: LANDMARKS.heart },
-  [N('pulmonary_vein_L_inf')]: { kind: 'to-point', point: LANDMARKS.heart },
-  [N('pulmonary_vein_L_sup')]: { kind: 'to-point', point: LANDMARKS.heart },
-  [N('coronary_sinus')]: { kind: 'to-point', point: LANDMARKS.heart },
-  [N('anterior_cardiac_vein')]: { kind: 'to-point', point: LANDMARKS.heart },
+  [N('pulmonary_vein_R_inf')]: { kind: 'to-point', point: lm.heart },
+  [N('pulmonary_vein_R_sup')]: { kind: 'to-point', point: lm.heart },
+  [N('pulmonary_vein_L_inf')]: { kind: 'to-point', point: lm.heart },
+  [N('pulmonary_vein_L_sup')]: { kind: 'to-point', point: lm.heart },
+  [N('coronary_sinus')]: { kind: 'to-point', point: lm.heart },
+  [N('anterior_cardiac_vein')]: { kind: 'to-point', point: lm.heart },
   [N('great_cardiac_vein')]: to('coronary_sinus'),
   [N('middle_cardiac_vein')]: to('coronary_sinus'),
   [N('small_cardiac_vein')]: to('coronary_sinus'),
@@ -114,10 +127,10 @@ export const FLOW_RULES: Record<string, FlowRule> = {
   [N('inferior_rectal_vein_R')]: to('internal_pudendal_vein_R'),
   [N('median_sacral_vein')]: to('common_iliac_vein_L'),
   // Portal system — into the liver
-  [N('portal_vein')]: { kind: 'to-point', point: LANDMARKS.portaHepatis },
-  [N('hepatic_portal_vein')]: { kind: 'to-point', point: LANDMARKS.portaHepatis },
-  [N('left_branch_of_portal_vein')]: { kind: 'from-point', point: LANDMARKS.portaHepatis },
-  [N('right_branch_of_portal_vein')]: { kind: 'from-point', point: LANDMARKS.portaHepatis },
+  [N('portal_vein')]: { kind: 'to-point', point: lm.portaHepatis },
+  [N('hepatic_portal_vein')]: { kind: 'to-point', point: lm.portaHepatis },
+  [N('left_branch_of_portal_vein')]: { kind: 'from-point', point: lm.portaHepatis },
+  [N('right_branch_of_portal_vein')]: { kind: 'from-point', point: lm.portaHepatis },
   [N('splenic_vein')]: PORTAL,
   [N('superior_mesenteric_vein')]: PORTAL,
   [N('cystic_vein')]: PORTAL,
@@ -130,15 +143,18 @@ export const FLOW_RULES: Record<string, FlowRule> = {
   [N('ileocolic_vein')]: SMV,
   [N('inferior_pancreaticoduodenal_vein')]: SMV,
   // Orbit veins drain backwards (to the cavernous sinus)
-  [N('ophthalmic_vein_L')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('ophthalmic_vein_R')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('superior_ophthalmic_vein_L')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('superior_ophthalmic_vein_R')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('inferior_ophthalmic_vein_L')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('inferior_ophthalmic_vein_R')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('central_retinal_vein_L')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-  [N('central_retinal_vein_R')]: { kind: 'to-point', point: LANDMARKS.orbitBack },
-};
+  [N('ophthalmic_vein_L')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('ophthalmic_vein_R')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('superior_ophthalmic_vein_L')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('superior_ophthalmic_vein_R')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('inferior_ophthalmic_vein_L')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('inferior_ophthalmic_vein_R')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('central_retinal_vein_L')]: { kind: 'to-point', point: lm.orbitBack },
+  [N('central_retinal_vein_R')]: { kind: 'to-point', point: lm.orbitBack },
+  };
+}
+
+export const FLOW_RULES = flowRules(LANDMARKS);
 
 export const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -190,9 +206,9 @@ export function vesselOxygenation(name: string): 'oxygenated' | 'deoxygenated' {
 }
 
 /** Default rule for vessels not listed: arteries from the aorta, veins into the venae cavae. */
-export function ruleFor(name: string): FlowRule {
+export function ruleFor(name: string, rules: Record<string, FlowRule> = FLOW_RULES): FlowRule {
   return (
-    FLOW_RULES[name] ??
+    rules[name] ??
     (vesselKind(name) === 'artery'
       ? from('ascending_aorta', 'aortic_arch', 'descending_aorta_a', 'descending_aorta_b')
       : to('superior_vena_cava', 'inferior_vena_cava_a', 'inferior_vena_cava_b'))
@@ -200,8 +216,9 @@ export function ruleFor(name: string): FlowRule {
 }
 
 /** Orient every centerline in a set. */
-export function orientAll(centerlines: Record<string, Vec3[]>): Record<string, Vec3[]> {
+export function orientAll(centerlines: Record<string, Vec3[]>, landmarks: Landmarks = LANDMARKS): Record<string, Vec3[]> {
+  const rules = landmarks === LANDMARKS ? FLOW_RULES : flowRules(landmarks);
   const out: Record<string, Vec3[]> = {};
-  for (const [name, pts] of Object.entries(centerlines)) out[name] = orient(pts, ruleFor(name), centerlines);
+  for (const [name, pts] of Object.entries(centerlines)) out[name] = orient(pts, ruleFor(name, rules), centerlines);
   return out;
 }

@@ -213,7 +213,7 @@ export class Engine {
       // Collect meshes for every ancestor so groups highlight/focus as a whole.
     };
     visit(root, rootNode);
-    // glTF files usually wrap everything in one top node ("VH_M_heart"); flatten it into the root.
+    // glTF files usually wrap everything in one top node ("HRA_heart"); flatten it into the root.
     while (rootNode.children.length === 1 && rootNode.children[0]!.children.length > 0) {
       const only = rootNode.children[0]!;
       rootNode.children = only.children;
@@ -347,8 +347,20 @@ export class Engine {
     this.flyTo(this.camera.position.clone().sub(t).multiplyScalar(factor).add(t), t, 0.35);
   }
 
+  /** Frame a node from a direction (world space), e.g. [0, 0, 1] = anterior view. Profile-independent. */
+  viewFrom(id: string, dir: [number, number, number], padding = 1.15): void {
+    const box = new Box3();
+    for (const m of this.meshes(id)) box.expandByObject(m);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new Vector3());
+    const radius = box.getSize(new Vector3()).length() / 2;
+    const dist = (radius / Math.sin((this.camera.fov * Math.PI) / 360)) * padding;
+    this.flyTo(center.clone().addScaledVector(new Vector3(...dir).normalize(), dist), center);
+  }
+
   resetView(): void {
-    this.flyTo(new Vector3(0, 0.15, 3.1), new Vector3(0, 0.05, 0));
+    if (this.has('body')) this.viewFrom('body', [0, 0.05, 1], 0.62);
+    else this.flyTo(new Vector3(0, 0.15, 3.1), new Vector3(0, 0.05, 0));
   }
 
   onFrame(fn: (dt: number) => void): void {
@@ -580,9 +592,9 @@ export class Engine {
   };
 }
 
-/** VH_M_left_common_carotid_artery_b → "Left common carotid artery (b)". */
+/** HRA_left_common_carotid_artery_b → "Left common carotid artery (b)". */
 export function prettyName(raw: string): string {
-  let s = raw.replace(/^VH_[MF]_/, '');
+  let s = raw.replace(/^(VH_[MF]|HRA)_/, '');
   let side = '';
   const m = s.match(/_(L|R)(_.*)?$/);
   if (m) {

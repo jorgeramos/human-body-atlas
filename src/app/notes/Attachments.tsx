@@ -28,7 +28,7 @@ export function AttachmentView({ attachment: a, pendingBlob, onRemove }: { attac
   const open3d = () => {
     if (a.kind === 'scene' && a.sceneId) {
       const m = MODULES.flatMap((x) => x.media ?? []).find((x) => x.sceneId === a.sceneId);
-      setView({ kind: 'exhibit', exhibitId: a.sceneId, title: a.name, caption: m?.caption });
+      setView({ kind: 'exhibit', exhibitId: a.sceneId, title: a.name, caption: m?.caption, mediaId: m?.id });
     } else if (a.kind === 'model3d' && url) setView({ kind: 'model', url, title: a.name });
   };
 

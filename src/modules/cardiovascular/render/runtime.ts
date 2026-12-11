@@ -7,9 +7,10 @@ import type { TreeNode } from '../../../core/model/tree';
 import type { Vec3 } from '../../../core/model/types';
 import { hiddenAtom, heartRateAtom, cycleSpeedAtom } from '../../../core/state/atoms';
 import { isVisible, parentIndex } from '../../../core/model/tree';
-import centerlinesJson from '../data/centerlines.json';
-import { orientAll, vesselKind, vesselOxygenation } from '../logic/flow-paths';
-import { limbVessels, type ProcVessel } from '../logic/limb-vessels';
+import { LANDMARKS, orientAll, vesselKind, vesselOxygenation } from '../logic/flow-paths';
+import { mapAll, mapPoint, type Box } from '../../body/logic/frame';
+import { REFERENCE_BBOX } from '../../body/profiles';
+import { LIMB, limbVessels, type ProcVessel } from '../logic/limb-vessels';
 import {
   conduction,
   flowLevels,
@@ -26,7 +27,7 @@ import {
 type RawCenterlines = Record<string, { points: number[][]; radius: number }>;
 
 const PARTICLE = { oxygenated: '#ff4057', deoxygenated: '#4f86ff', portal: '#a77bff' } as const;
-const H = (s: string) => `VH_M_${s}`;
+const H = (s: string) => `HRA_${s}`;
 
 const CHAMBERS = {
   ra: H('right_cardiac_atrium'),
@@ -64,15 +65,21 @@ export class CardioRuntime {
   private radii: Record<string, number> = {};
   private parents = new Map<string, string | null>();
 
-  constructor(private readonly engine: Engine) {
+  private readonly bbox: Box;
+
+  constructor(
+    private readonly engine: Engine,
+    profile: { bbox: Box; centerlines: RawCenterlines },
+  ) {
+    this.bbox = profile.bbox;
     this.timing = timingFor(engine.store.get(heartRateAtom));
-    const raw = centerlinesJson as RawCenterlines;
+    const raw = profile.centerlines;
     const pts: Record<string, Vec3[]> = {};
     for (const [k, v] of Object.entries(raw)) {
       pts[k] = v.points as unknown as Vec3[];
       this.radii[k] = v.radius;
     }
-    this.centerlines = orientAll(pts);
+    this.centerlines = orientAll(pts, mapAll(LANDMARKS, REFERENCE_BBOX, this.bbox));
     this.buildLimbVessels();
     this.buildConduction();
     this.buildFlow();
@@ -110,24 +117,43 @@ export class CardioRuntime {
     this.time = cycleStart + this.timing.starts[next]! + (direction === -1 && next > index ? -this.timing.period : 0) + 1e-4;
   }
 
-  private end(name: string, which: 'start' | 'end'): Vec3 {
-    const p = this.centerlines[H(name)]!;
+  /** End point of a vessel centerline, or undefined if this body's model lacks it. */
+  private end(name: string, which: 'start' | 'end'): Vec3 | undefined {
+    const p = this.centerlines[H(name)];
+    if (!p?.length) return undefined;
     return which === 'start' ? p[0]! : p[p.length - 1]!;
+  }
+
+  /** Map a male-reference point into this body's frame. */
+  private ref(p: Vec3): Vec3 {
+    return mapPoint(p, REFERENCE_BBOX, this.bbox);
+  }
+
+  private offsetX(p: Vec3 | undefined, dx: number): Vec3 | undefined {
+    return p ? [p[0] + dx, p[1], p[2]] : undefined;
   }
 
   // ───────── Geometry ─────────
 
   private buildLimbVessels(): void {
-    const vessels = limbVessels({
-      leftSubclavianEnd: this.end('left_subclavian_artery_b', 'end'),
-      brachiocephalicEnd: this.end('brachiocephalic_artery_b', 'end'),
-      leftCarotidEnd: this.end('left_common_carotid_artery_b', 'end'),
-      leftBrachiocephalicVeinStart: this.end('brachiocephalic_vein_L', 'start'),
-      rightBrachiocephalicVeinStart: this.end('brachiocephalic_vein_R', 'start'),
-      aortaEnd: this.end('descending_aorta_b', 'end'),
-      leftExternalIliacVeinStart: this.end('external_iliac_vein_L', 'start'),
-      rightExternalIliacVeinStart: this.end('external_iliac_vein_R', 'start'),
-    });
+    // Anchors on the real model, with fallbacks for vessels a body's dataset lacks
+    // (e.g. HRA VH_F has no brachiocephalic or external iliac veins).
+    const svcTop = this.end('superior_vena_cava', 'start');
+    const pick = (...c: (Vec3 | undefined)[]) => c.find((x) => !!x)!;
+    const vessels = limbVessels(
+      {
+        leftSubclavianEnd: pick(this.end('left_subclavian_artery_b', 'end'), this.ref([0.025, 0.612, 0.008])),
+        brachiocephalicEnd: pick(this.end('brachiocephalic_artery_b', 'end'), this.ref([-0.018, 0.607, 0.024])),
+        leftCarotidEnd: pick(this.end('left_common_carotid_artery_b', 'end'), this.ref([0.031, 0.681, 0.03])),
+        leftBrachiocephalicVeinStart: pick(this.end('brachiocephalic_vein_L', 'start'), this.offsetX(svcTop, 0.07), this.ref([0.046, 0.61, 0.026])),
+        rightBrachiocephalicVeinStart: pick(this.end('brachiocephalic_vein_R', 'start'), this.offsetX(svcTop, -0.02), this.ref([-0.045, 0.61, 0.02])),
+        aortaEnd: pick(this.end('descending_aorta_b', 'end'), this.ref([0.012, 0.19, 0.025])),
+        leftExternalIliacVeinStart: pick(this.end('external_iliac_vein_L', 'start'), this.end('common_iliac_vein_L', 'start'), this.ref([0.06, 0.06, 0.04])),
+        rightExternalIliacVeinStart: pick(this.end('external_iliac_vein_R', 'start'), this.end('common_iliac_vein_R', 'start'), this.ref([-0.05, 0.06, 0.04])),
+      },
+      mapAll(LIMB, REFERENCE_BBOX, this.bbox),
+      (p) => this.ref(p),
+    );
     const root = new Group();
     root.name = 'cv.proc';
     const arteries = new Group();
@@ -160,7 +186,7 @@ export class CardioRuntime {
 
   private buildConduction(): void {
     const e = this.engine;
-    const svcEnd = new Vector3(...this.end('superior_vena_cava', 'end'));
+    const svcEnd = new Vector3(...(this.end('superior_vena_cava', 'end') ?? this.engine.center(CHAMBERS.ra).toArray()));
     const tric = e.center(VALVES.tricuspid);
     const sept = e.vertices(H('interventricular_septum'), 1500);
     const septC = e.center(H('interventricular_septum'));
@@ -256,18 +282,18 @@ export class CardioRuntime {
     // Intracardiac paths
     const e = this.engine;
     const c = (id: string) => e.center(id);
-    const v3 = (p: Vec3) => new Vector3(...p);
+    const v3 = (p: Vec3 | undefined, fallback: Vector3) => (p ? new Vector3(...p) : fallback);
     const ra = c(CHAMBERS.ra), rv = c(CHAMBERS.rv), la = c(CHAMBERS.la), lv = c(CHAMBERS.lv);
     const blue = PARTICLE.deoxygenated, red = PARTICLE.oxygenated;
-    addStream([v3(this.end('superior_vena_cava', 'end')), ra], 'venous', blue, 0.006, 0.04);
-    addStream([v3(this.end('inferior_vena_cava_a', 'end')), ra], 'venous', blue, 0.006, 0.04);
+    addStream([v3(this.end('superior_vena_cava', 'end'), ra.clone().add(new Vector3(0, 0.02, 0))), ra], 'venous', blue, 0.006, 0.04);
+    addStream([v3(this.end('inferior_vena_cava_a', 'end'), ra.clone().add(new Vector3(0, -0.02, 0))), ra], 'venous', blue, 0.006, 0.04);
     addStream([ra, c(VALVES.tricuspid), rv], 'inflow', blue, 0.007, 0.05);
-    addStream([rv, c(VALVES.pulmonary), v3(this.end('pulmonary_trunk', 'start'))], 'outflow', blue, 0.007, 0.05);
+    addStream([rv, c(VALVES.pulmonary), v3(this.end('pulmonary_trunk', 'start'), c(VALVES.pulmonary).add(new Vector3(0, 0.01, 0)))], 'outflow', blue, 0.007, 0.05);
     for (const pv of ['pulmonary_vein_R_inf', 'pulmonary_vein_R_sup', 'pulmonary_vein_L_inf', 'pulmonary_vein_L_sup']) {
-      addStream([v3(this.end(pv, 'end')), la], 'venous', red, 0.005, 0.04);
+      addStream([v3(this.end(pv, 'end'), la.clone().add(new Vector3(0, 0, -0.02))), la], 'venous', red, 0.005, 0.04);
     }
     addStream([la, c(VALVES.mitral), lv], 'inflow', red, 0.007, 0.05);
-    addStream([lv, c(VALVES.aortic), v3(this.end('ascending_aorta', 'start'))], 'outflow', red, 0.007, 0.05);
+    addStream([lv, c(VALVES.aortic), v3(this.end('ascending_aorta', 'start'), c(VALVES.aortic).add(new Vector3(0, 0.01, 0)))], 'outflow', red, 0.007, 0.05);
     f.finalize();
     e.addNode('vessels', { id: 'cv.flow', name: 'Blood flow (animated)', children: [], color: '#ffffff' }, f.group, { pickable: false });
   }

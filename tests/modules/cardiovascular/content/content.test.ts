@@ -70,7 +70,7 @@ describe('cardiovascular mesh map', () => {
     const idx = nodeToStructure();
     const total = Object.values(CV_MESH_MAP).reduce((a, n) => a + n.length, 0);
     expect(idx.size).toBe(total);
-    expect(idx.get('VH_M_ascending_aorta')).toBe('cv.ascending-aorta');
+    expect(idx.get('HRA_ascending_aorta')).toBe('cv.ascending-aorta');
     expect(idx.get('cv.proc.r-subclavian')).toBe('cv.right-subclavian-artery');
   });
 

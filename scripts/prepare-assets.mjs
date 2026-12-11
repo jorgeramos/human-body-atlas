@@ -14,7 +14,7 @@
  */
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { weld, simplify, meshopt, dedup, prune } from '@gltf-transform/functions';
+import { weld, simplify, meshopt, dedup, prune, normals } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -24,12 +24,60 @@ const CACHE = path.join(ROOT, '.cache/hra');
 const OUT = path.join(ROOT, 'public/models/hra');
 const BASE = 'https://raw.githubusercontent.com/hubmapconsortium/ccf-releases/main/v1.2/models';
 
-const MODELS = [
-  { src: 'VH_M_Heart.glb', out: 'heart.glb', simplifyRatio: 0.5 },
-  { src: 'VH_M_Blood_Vasculature.glb', out: 'vasculature.glb', simplifyRatio: 0.5, centerlines: true },
-  { src: 'VH_M_Skin.glb', out: 'skin.glb', simplifyRatio: 0.15 },
-  { src: 'VH_M_Lung.glb', out: 'lungs.glb', simplifyRatio: 0.35 },
+/**
+ * Body profiles. Node names are canonicalised to a sex-neutral `HRA_` namespace so
+ * content, flow rules and personal notes work on every body. Per-profile aliases map
+ * names that differ between the male and female datasets onto one canonical name.
+ */
+const PROFILES = [
+  {
+    id: 'male',
+    prefix: 'VH_M',
+    models: [
+      { src: 'Heart', out: 'heart.glb', simplifyRatio: 0.5 },
+      { src: 'Blood_Vasculature', out: 'vasculature.glb', simplifyRatio: 0.5, centerlines: true },
+      { src: 'Skin', out: 'skin.glb', simplifyRatio: 0.15, metrics: true },
+      { src: 'Lung', out: 'lungs.glb', simplifyRatio: 0.35 },
+    ],
+    aliases: {
+      // HRA v1.2 male labels the circumflex as a diagonal of the LAD (course: left AV groove).
+      diagonal_branch_of_left_anterior_descending_artery: 'left_circumflex_artery',
+    },
+  },
+  {
+    id: 'female',
+    prefix: 'VH_F',
+    models: [
+      { src: 'Heart', out: 'heart.glb', simplifyRatio: 0.6 },
+      { src: 'Blood_Vasculature', out: 'vasculature.glb', simplifyRatio: 0.5, centerlines: true },
+      { src: 'Skin', out: 'skin.glb', simplifyRatio: 0.08, error: 0.002, metrics: true, dropNormals: true },
+      { src: 'Lung', out: 'lungs.glb', simplifyRatio: 0.2 },
+    ],
+    aliases: {
+      left_ventricle: 'heart_left_ventricle',
+      right_ventricle: 'heart_right_ventricle',
+      valve: 'heart_valve',
+      papillary_muscle_of_heart_ant: 'papillary_muscle_of_heart_anterior',
+      papillary_muscle_of_heart_antlat: 'papillary_muscle_of_heart_anterolateral',
+      papillary_muscle_of_heart_med: 'papillary_muscle_of_heart_medial',
+      papillary_muscle_of_heart_pos: 'papillary_muscle_of_heart_posterior',
+      papillary_muscle_of_heart_posmed: 'papillary_muscle_of_heart_posteromedial',
+      left_renal_vein: 'renal_vein_L',
+      right_renal_vein: 'renal_vein_R',
+      left_common_iliac_vein: 'common_iliac_vein_L',
+      right_common_iliac_vein: 'common_iliac_vein_R',
+      ocular_veins: 'veins_of_eye',
+      ocular_arteries: 'arteries_of_eye',
+      blood_vasculature_of_gallbladder: 'blood_vasculature_of_gall_bladder',
+    },
+  },
 ];
+
+/** VH_F_left_ventricle → HRA_heart_left_ventricle (unique per file: duplicates get a suffix). */
+function canonical(raw, profile) {
+  const bare = raw.replace(new RegExp(`^${profile.prefix}_`), '');
+  return `HRA_${profile.aliases[bare] ?? bare}`;
+}
 
 async function fetchCached(name) {
   const file = path.join(CACHE, name);
@@ -131,6 +179,71 @@ function centerline(positions, indices, binWidth = 0.006) {
   return { points: sm.map((p) => p.map((x) => +x.toFixed(4))), radius: +(rs / rc).toFixed(4) };
 }
 
+async function processProfile(io, profile, maleMetrics) {
+  const out = path.join(OUT, profile.id);
+  await fs.mkdir(out, { recursive: true });
+  const centerlines = {};
+  let metrics = null;
+  for (const m of profile.models) {
+    const file = await fetchCached(`${profile.prefix}_${m.src}.glb`);
+    const doc = await io.read(file);
+    const seen = new Set();
+    for (const node of doc.getRoot().listNodes()) {
+      let name = canonical(node.getName(), profile);
+      while (seen.has(name)) name += '_dup';
+      seen.add(name);
+      node.setName(name);
+    }
+    if (m.dropNormals) {
+      // Some sources are flat-shaded triangle soups: drop normals so weld can merge vertices.
+      for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null);
+    }
+    await doc.transform(weld());
+    if (m.metrics) {
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (const mesh of doc.getRoot().listMeshes()) {
+        for (const prim of mesh.listPrimitives()) {
+          const a = prim.getAttribute('POSITION');
+          const lo = a.getMin([]), hi = a.getMax([]);
+          for (let k = 0; k < 3; k++) {
+            min[k] = Math.min(min[k], lo[k]);
+            max[k] = Math.max(max[k], hi[k]);
+          }
+        }
+      }
+      metrics = { bbox: { min: min.map((x) => +x.toFixed(4)), max: max.map((x) => +x.toFixed(4)) } };
+    }
+    if (m.centerlines) {
+      for (const node of doc.getRoot().listNodes()) {
+        const mesh = node.getMesh();
+        if (!mesh) continue;
+        const prim = mesh.listPrimitives()[0];
+        centerlines[node.getName()] = centerline(prim.getAttribute('POSITION').getArray(), prim.getIndices().getArray());
+      }
+    }
+    await doc.transform(
+      simplify({ simplifier: MeshoptSimplifier, ratio: m.simplifyRatio, error: m.error ?? 0.0005 }),
+      ...(m.dropNormals ? [normals({ overwrite: true })] : []),
+      dedup(),
+      prune(),
+      meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+    );
+    const target = path.join(out, m.out);
+    await io.write(target, doc);
+    const { size } = await fs.stat(target);
+    console.log(`✓ ${profile.id}/${m.out}  ${(size / 1e6).toFixed(2)} MB`);
+  }
+  const dataDir = path.join(ROOT, 'src/modules/cardiovascular/data');
+  await fs.mkdir(dataDir, { recursive: true });
+  await fs.writeFile(path.join(dataDir, `centerlines.${profile.id}.json`), JSON.stringify(centerlines));
+  const bodyDir = path.join(ROOT, 'src/modules/body/data');
+  await fs.mkdir(bodyDir, { recursive: true });
+  await fs.writeFile(path.join(bodyDir, `metrics.${profile.id}.json`), JSON.stringify(metrics, null, 2));
+  console.log(`✓ ${profile.id}: ${Object.keys(centerlines).length} centerlines`);
+  return metrics;
+}
+
 async function main() {
   await MeshoptEncoder.ready;
   await MeshoptSimplifier.ready;
@@ -138,40 +251,8 @@ async function main() {
     'meshopt.encoder': MeshoptEncoder,
   });
   await fs.mkdir(OUT, { recursive: true });
-  const centerlines = {};
-
-  for (const m of MODELS) {
-    const file = await fetchCached(m.src);
-    const doc = await io.read(file);
-    await doc.transform(weld());
-
-    if (m.centerlines) {
-      for (const node of doc.getRoot().listNodes()) {
-        const mesh = node.getMesh();
-        if (!mesh) continue;
-        const prim = mesh.listPrimitives()[0];
-        const pos = prim.getAttribute('POSITION').getArray();
-        const idx = prim.getIndices().getArray();
-        centerlines[node.getName()] = centerline(pos, idx);
-      }
-    }
-
-    await doc.transform(
-      simplify({ simplifier: MeshoptSimplifier, ratio: m.simplifyRatio, error: 0.0005 }),
-      dedup(),
-      prune(),
-      meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
-    );
-    const target = path.join(OUT, m.out);
-    await io.write(target, doc);
-    const { size } = await fs.stat(target);
-    console.log(`✓ ${m.out}  ${(size / 1e6).toFixed(2)} MB`);
-  }
-
-  const clFile = path.join(ROOT, 'src/modules/cardiovascular/data/centerlines.json');
-  await fs.mkdir(path.dirname(clFile), { recursive: true });
-  await fs.writeFile(clFile, JSON.stringify(centerlines));
-  console.log(`✓ centerlines: ${Object.keys(centerlines).length} vessels`);
+  const only = process.argv[2];
+  for (const p of PROFILES) if (!only || only === p.id) await processProfile(io, p);
 }
 
 main().catch((e) => {

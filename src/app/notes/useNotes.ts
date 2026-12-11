@@ -4,6 +4,7 @@ import type { Note } from '@/core/model/notes';
 import { findNode, subtreeIds } from '@/core/model/tree';
 import { structureForNode } from '@/modules/catalog';
 import { useEngine } from '../useEngine';
+import { prettyName } from '@/core/render/engine';
 
 /** App-wide notes repository (IndexedDB). */
 export const notesRepo: NotesRepository = new DexieNotesRepository();
@@ -22,7 +23,7 @@ export function useFeatureName() {
   const engine = useEngine();
   return (id: string) => {
     const info = engine.nodeInfo(id);
-    if (!info) return id;
+    if (!info) return `${structureForNode(id)?.name ?? prettyName(id)} (not on this body)`;
     const s = structureForNode(id, [...info.path].reverse().map((p) => p.id));
     return info.node.name || s?.name || id;
   };

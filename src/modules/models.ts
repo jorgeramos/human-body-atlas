@@ -6,30 +6,30 @@ import { PALETTE } from '../core/render/materials';
  * Colour rules follow the anatomical convention: oxygen-rich red, oxygen-poor blue
  * (note the pulmonary circuit is inverted), portal purple.
  */
-const BASE = `${import.meta.env.BASE_URL}models/hra/`;
+const base = (dir: string) => `${import.meta.env.BASE_URL}models/hra/${dir}/`;
 
 /** Structures that get a clickable 3D hotspot. */
 const HOTSPOTS = new Set([
-  'VH_M_left_cardiac_atrium',
-  'VH_M_right_cardiac_atrium',
-  'VH_M_heart_left_ventricle',
-  'VH_M_heart_right_ventricle',
-  'VH_M_aortic_arch',
-  'VH_M_ascending_aorta',
-  'VH_M_pulmonary_trunk',
-  'VH_M_superior_vena_cava',
-  'VH_M_inferior_vena_cava_b',
-  'VH_M_descending_aorta_b',
-  'VH_M_left_common_carotid_artery_b',
-  'VH_M_brachiocephalic_vein_L',
-  'VH_M_hepatic_portal_vein',
-  'VH_M_renal_vein_L',
-  'VH_M_left_anterior_descending_artery',
-  'VH_M_right_coronary_artery',
-  'VH_M_mitral_valve',
-  'VH_M_aortic_valve',
-  'VH_M_tricuspid_valve',
-  'VH_M_pulmonary_valve',
+  'HRA_left_cardiac_atrium',
+  'HRA_right_cardiac_atrium',
+  'HRA_heart_left_ventricle',
+  'HRA_heart_right_ventricle',
+  'HRA_aortic_arch',
+  'HRA_ascending_aorta',
+  'HRA_pulmonary_trunk',
+  'HRA_superior_vena_cava',
+  'HRA_inferior_vena_cava_b',
+  'HRA_descending_aorta_b',
+  'HRA_left_common_carotid_artery_b',
+  'HRA_brachiocephalic_vein_L',
+  'HRA_hepatic_portal_vein',
+  'HRA_renal_vein_L',
+  'HRA_left_anterior_descending_artery',
+  'HRA_right_coronary_artery',
+  'HRA_mitral_valve',
+  'HRA_aortic_valve',
+  'HRA_tricuspid_valve',
+  'HRA_pulmonary_valve',
 ]);
 
 export function vesselColor(raw: string): string {
@@ -54,27 +54,28 @@ function heartColor(raw: string): { color: string; opacity?: number } {
   return { color: PALETTE.myocardium };
 }
 
-export const MODELS: ModelSpec[] = [
+/** Models for a body profile (folder under public/models/hra). Node names are canonical `HRA_…`. */
+export const modelsFor = (dir: string): ModelSpec[] => [
   {
-    url: `${BASE}skin.glb`,
+    url: `${base(dir)}skin.glb`,
     rootId: 'body',
     rootName: 'Body outline',
     style: () => ({ color: PALETTE.skin, ghost: true }),
   },
   {
-    url: `${BASE}heart.glb`,
+    url: `${base(dir)}heart.glb`,
     rootId: 'heart',
     rootName: 'Heart',
     style: (raw) => ({ ...heartColor(raw), hotspot: HOTSPOTS.has(raw) }),
   },
   {
-    url: `${BASE}vasculature.glb`,
+    url: `${base(dir)}vasculature.glb`,
     rootId: 'vessels',
     rootName: 'Blood vessels',
     style: (raw) => ({ color: vesselColor(raw), hotspot: HOTSPOTS.has(raw) }),
   },
   {
-    url: `${BASE}lungs.glb`,
+    url: `${base(dir)}lungs.glb`,
     rootId: 'lungs',
     rootName: 'Lungs (context)',
     style: (raw) => ({ color: raw.includes('cartilage') || raw.includes('trachea') ? '#d9cfc0' : PALETTE.lung, opacity: 0.28 }),

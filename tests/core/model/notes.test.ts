@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachmentKind,
+  canonicalFeatureIds,
   createNote,
   dateRange,
   DEFAULT_SUBJECTS,
@@ -306,5 +307,11 @@ describe('bundles', () => {
   it('stringifies non-string exportedAt', () => {
     const raw = JSON.stringify({ format: 'human-body-notes', version: 1, exportedAt: 123, notes: [] });
     expect(parseBundle(raw).exportedAt).toBe('123');
+  });
+});
+
+describe('canonicalFeatureIds', () => {
+  it('maps legacy sex-specific HRA ids to canonical ones and de-duplicates', () => {
+    expect(canonicalFeatureIds(['VH_M_aortic_arch', 'VH_F_aortic_arch', 'cv.wall', 'HRA_x'])).toEqual(['HRA_aortic_arch', 'cv.wall', 'HRA_x']);
   });
 });

@@ -1,3 +1,4 @@
+import type { HasAvailability } from './profiles';
 import type { MediaItem } from './media';
 
 /**
@@ -11,7 +12,7 @@ export type Vec3 = readonly [number, number, number];
 
 export type Oxygenation = 'oxygenated' | 'deoxygenated' | 'mixed';
 
-export interface LayerDef {
+export interface LayerDef extends HasAvailability {
   /** Globally unique, prefixed with the module id: `cv.chambers`. */
   id: string;
   name: string;
@@ -19,7 +20,7 @@ export interface LayerDef {
   defaultVisible: boolean;
 }
 
-export interface StructureDef {
+export interface StructureDef extends HasAvailability {
   /** Globally unique, prefixed with the module id: `cv.left-ventricle`. */
   id: string;
   name: string;
@@ -62,14 +63,14 @@ export interface TourStep {
   showLayers?: string[];
 }
 
-export interface Tour {
+export interface Tour extends HasAvailability {
   id: string;
   name: string;
   description: string;
   steps: TourStep[];
 }
 
-export interface CustomQuestion {
+export interface CustomQuestion extends HasAvailability {
   prompt: string;
   choices: string[];
   answerIndex: number;

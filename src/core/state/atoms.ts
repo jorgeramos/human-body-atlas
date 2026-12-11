@@ -26,6 +26,9 @@ export const hoveredAtom = atom<string | null>(null);
 export const heartRateAtom = atomWithStorage<number>('hb.cycle.hr', 75, undefined, opts);
 export const cycleSpeedAtom = atomWithStorage<number>('hb.cycle.speed', 0.5, undefined, opts);
 
+// ── Body profile (see core/model/profiles.ts)
+export const bodyProfileAtom = atomWithStorage<string>('hb.body', 'male', undefined, opts);
+
 // ── Navigation & layout
 export type NavMode = 'orbit' | 'pan' | 'zoom';
 export const navModeAtom = atomWithStorage<NavMode>('hb.nav.mode', 'orbit', undefined, opts);
@@ -33,9 +36,13 @@ export const leftPanelOpenAtom = atomWithStorage<boolean>('hb.panel.left', true,
 export const rightPanelOpenAtom = atomWithStorage<boolean>('hb.panel.right', true, undefined, opts);
 
 // ── Media viewer (reference media, exhibits, note attachments)
-export type MediaView =
-  | { kind: 'exhibit'; exhibitId: string; title: string; caption?: string }
-  | { kind: 'model'; url: string; title: string };
+export type MediaView = (
+  | { kind: 'exhibit'; exhibitId: string; title: string; caption?: string; mediaId?: string }
+  | { kind: 'model'; url: string; title: string }
+) & {
+  /** The view this one was opened from (for Back). */
+  prev?: MediaView;
+};
 export const mediaViewAtom = atom<MediaView | null>(null);
 
 // ── Panels

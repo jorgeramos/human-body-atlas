@@ -228,3 +228,8 @@ export function parseBundle(raw: string): NotesBundle {
   const notes = b.notes.filter((n): n is Note => !!n && typeof n.id === 'string' && typeof n.title === 'string');
   return { format: 'human-body-notes', version: 1, exportedAt: String(b.exportedAt ?? ''), notes, media: b.media ?? {} };
 }
+
+/** Legacy sex-specific HRA node ids (VH_M_x / VH_F_x) → canonical HRA_x, de-duplicated. */
+export function canonicalFeatureIds(features: string[]): string[] {
+  return [...new Set(features.map((f) => f.replace(/^VH_[MF]_/, 'HRA_')))];
+}

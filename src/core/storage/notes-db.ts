@@ -1,5 +1,5 @@
 import Dexie, { liveQuery, type Table } from 'dexie';
-import { makeBundle, parseBundle, type Note, type NotesBundle } from '../model/notes';
+import { canonicalFeatureIds, makeBundle, parseBundle, type Note, type NotesBundle } from '../model/notes';
 
 /**
  * Personal notes database (IndexedDB via Dexie).
@@ -22,6 +22,17 @@ export class NotesDb extends Dexie {
       notes: 'id, studiedOn, subject, updatedAt, *tags, *features',
       media: 'id',
     });
+    // v2: 3D node ids became sex-neutral (VH_M_x / VH_F_x → HRA_x) so notes work on every body.
+    this.version(2)
+      .stores({ notes: 'id, studiedOn, subject, updatedAt, *tags, *features', media: 'id' })
+      .upgrade((tx) =>
+        tx
+          .table('notes')
+          .toCollection()
+          .modify((n: Note) => {
+            n.features = canonicalFeatureIds(n.features);
+          }),
+      );
   }
 }
 
@@ -108,6 +119,6 @@ export async function importNotes(repo: NotesRepository, raw: string): Promise<n
   for (const [id, url] of Object.entries(bundle.media)) {
     await repo.putMedia(id, await (await fetch(url)).blob());
   }
-  for (const n of bundle.notes) await repo.save(n);
+  for (const n of bundle.notes) await repo.save({ ...n, features: canonicalFeatureIds(n.features ?? []) });
   return bundle.notes.length;
 }

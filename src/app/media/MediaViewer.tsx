@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
-import { Asterisk, Box, NotebookPen, X } from 'lucide-react';
+import { ArrowLeft, Asterisk, Box, NotebookPen, X } from 'lucide-react';
+import { relatedMedia } from '@/core/model/media';
+import { ALL_MEDIA_ITEMS, MediaList } from './MediaList';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
@@ -65,11 +67,19 @@ export function MediaViewer() {
 
   if (!view) return null;
   const structure = hotspot ? structureForNode(hotspot.id) : undefined;
+  const current = view.kind === 'exhibit' ? ALL_MEDIA_ITEMS.find((m) => m.id === view.mediaId) : undefined;
+  const related = current ? relatedMedia(ALL_MEDIA_ITEMS, current) : [];
 
   return (
     <div className="absolute bottom-3 left-[var(--left-inset)] right-[var(--right-inset)] top-16 z-20 flex min-w-[520px] flex-col overflow-hidden rounded-xl border bg-card/95 shadow-2xl backdrop-blur-md">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <Box className="size-4 text-primary" />
+        {view.prev ? (
+          <Button size="icon" variant="ghost" className="size-7" onClick={() => setView(view.prev!)} aria-label={`Back to ${view.prev.title}`} title={`Back to ${view.prev.title}`}>
+            <ArrowLeft className="size-4" />
+          </Button>
+        ) : (
+          <Box className="size-4 text-primary" />
+        )}
         <div className="min-w-0 flex-1">
           <p className="text-[11px] text-muted-foreground">{view.kind === 'exhibit' ? 'Interactive 3D exhibit' : '3D model'} · supplemental media</p>
           <h2 className="truncate text-sm font-semibold">{view.title}</h2>
@@ -121,6 +131,7 @@ export function MediaViewer() {
                 <span>{n}</span>
               </div>
             ))}
+          {!hotspot && related.length > 0 && <MediaList items={related} title="Related media" from={view} />}
           {hotspot && (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
@@ -150,6 +161,7 @@ export function MediaViewer() {
               ) : (
                 <p className="text-muted-foreground">No reference notes for this part.</p>
               )}
+              {structure && <MediaList structureIds={[structure.id]} exclude={current ? [current.id] : []} title="See also" from={view} />}
             </div>
           )}
         </aside>

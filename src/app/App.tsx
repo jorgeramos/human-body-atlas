@@ -8,7 +8,9 @@ import { CyclePanel } from './CyclePanel';
 import { MediaViewer } from './media/MediaViewer';
 import { Engine } from '@/core/render/engine';
 import { appStore, themeAtom } from '@/core/state/atoms';
-import { MODELS } from '@/modules/models';
+import { modelsFor } from '@/modules/models';
+import { BODY_ASSETS } from '@/modules/body/profiles';
+import { bodyProfileAtom } from '@/core/state/atoms';
 import { CardioRuntime } from '@/modules/cardiovascular/render/runtime';
 import { CardioContext, EngineContext } from './useEngine';
 import { MachinesProvider, useMachines } from './machines';
@@ -25,19 +27,29 @@ function ThemeSync() {
 }
 
 export function App() {
+  return (
+    <Provider store={appStore}>
+      <Atlas />
+    </Provider>
+  );
+}
+
+function Atlas() {
+  const profileId = useAtomValue(bodyProfileAtom);
   const hostRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState<{ engine: Engine; cardio: CardioRuntime } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const assets = BODY_ASSETS[profileId] ?? BODY_ASSETS.male!;
+    setReady(null);
     const engine = new Engine(hostRef.current!, appStore);
     let cancelled = false;
     let cardio: CardioRuntime | null = null;
-    engine
-      .load(MODELS)
-      .then(() => {
+    Promise.all([engine.load(modelsFor(assets.modelDir)), assets.centerlines()])
+      .then(([, centerlines]) => {
         if (cancelled) return;
-        cardio = new CardioRuntime(engine);
+        cardio = new CardioRuntime(engine, { bbox: assets.bbox, centerlines });
         setReady({ engine, cardio });
       })
       .catch((err: unknown) => {
@@ -49,10 +61,10 @@ export function App() {
       cardio?.dispose();
       engine.dispose();
     };
-  }, []);
+  }, [profileId]);
 
   return (
-    <Provider store={appStore}>
+    <>
       <ThemeSync />
       <Layout>
         <div className="scene-backdrop absolute inset-0" />
@@ -76,7 +88,7 @@ export function App() {
           </EngineContext.Provider>
         )}
       </Layout>
-    </Provider>
+    </>
   );
 }
 

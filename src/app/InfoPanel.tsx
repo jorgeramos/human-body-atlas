@@ -9,6 +9,7 @@ import { structureById, structureForNode } from '@/modules/catalog';
 import { cn } from '@/lib/utils';
 import { useEngine } from './useEngine';
 import { CARDIOVASCULAR } from '@/modules/cardiovascular/content';
+import { availabilityLabel } from '@/core/model/profiles';
 import { filterNotes, sortNotes } from '@/core/model/notes';
 import { NotePlus } from './notes/NotePlus';
 import { NoteCard } from './notes/NotesBrowser';
@@ -92,6 +93,9 @@ export function StudyView() {
               <Badge variant="secondary">{structure.category}</Badge>
               {structure.region && <Badge variant="outline">{structure.region}</Badge>}
               {o2 && <Badge className={cn('border-0', o2[1])}>{o2[0]}</Badge>}
+              <Badge variant="outline" className={cn(structure.availability?.scope === 'profiles' && 'border-fuchsia-500/50 text-fuchsia-600 dark:text-fuchsia-300')}>
+                {availabilityLabel(structure.availability)}
+              </Badge>
             </div>
             {structure.aka?.length ? <p className="text-muted-foreground">Also: {structure.aka.join(', ')}</p> : null}
             <p>{structure.summary}</p>
