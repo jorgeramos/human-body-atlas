@@ -446,7 +446,9 @@ export class Engine {
   /** Override opacity for every mesh under a node (1 = opaque). */
   setOpacity(id: string, opacity: number): void {
     for (const m of this.meshes(id)) {
-      const mat = m.material as MeshPhysicalMaterial;
+      const mat = m.material;
+      // Only tissue materials: particles/ghost shells keep their own opacity.
+      if (!(mat instanceof MeshPhysicalMaterial)) continue;
       const base = (m.userData.baseOpacity ??= mat.opacity) as number;
       mat.opacity = Math.min(base, opacity);
       const transparent = mat.opacity < 1;
@@ -503,7 +505,8 @@ export class Engine {
     const e = this.entries.get(id);
     if (!e) return;
     for (const m of e.meshes) {
-      const mat = m.material as MeshPhysicalMaterial;
+      const mat = m.material;
+      if (!(mat instanceof MeshPhysicalMaterial)) continue;
       if (mode === 'none') mat.emissive.setRGB(0, 0, 0);
       else mat.emissive.copy(mat.color).multiplyScalar(mode === 'selected' ? 0.75 : 0.35);
     }
@@ -597,8 +600,8 @@ export class Engine {
     if (sel) {
       const k = 0.55 + 0.25 * Math.sin(now / 220);
       for (const m of this.entries.get(sel)?.meshes ?? []) {
-        const mat = m.material as MeshPhysicalMaterial;
-        mat.emissive.copy(mat.color).multiplyScalar(k);
+        const mat = m.material;
+        if (mat instanceof MeshPhysicalMaterial) mat.emissive.copy(mat.color).multiplyScalar(k);
       }
     }
     const far = this.camera.position.distanceTo(this.controls.target) > 1.2;

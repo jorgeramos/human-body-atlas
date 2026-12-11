@@ -128,7 +128,7 @@ function sheet(thickness: number): BoxGeometry {
 function material(map: Texture | undefined, color: string, opacity = 1, sheen = 0) {
   return new MeshPhysicalMaterial({
     color: map ? '#ffffff' : color,
-    map,
+    ...(map ? { map } : {}),
     roughness: 0.92,
     sheen,
     sheenColor: '#ffffff',

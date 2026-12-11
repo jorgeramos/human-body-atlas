@@ -98,7 +98,7 @@ function textures() {
 }
 
 const mat = (map: Texture | undefined, color = '#ffffff', extra: Partial<ConstructorParameters<typeof MeshPhysicalMaterial>[0]> = {}) =>
-  new MeshPhysicalMaterial({ color, map, roughness: 0.9, envMapIntensity: 0.35, ...extra });
+  new MeshPhysicalMaterial({ color, ...(map ? { map } : {}), roughness: 0.9, envMapIntensity: 0.35, ...extra });
 
 // ───────────── geometry ─────────────
 
