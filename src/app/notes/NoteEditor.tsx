@@ -3,6 +3,17 @@ import { useStore } from 'jotai';
 import { useSelector } from '@xstate/react';
 import { Box, FileText, Link2, MousePointerClick, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
@@ -393,9 +404,7 @@ export function NoteEditor() {
       </div>
       <div className="flex gap-1.5 border-t p-2">
         {existing && (
-          <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive" onClick={remove}>
-            <Trash2 className="size-3.5" /> Delete
-          </Button>
+          <DeleteNoteDialog title={existing.title} attachments={existing.attachments.length} onConfirm={remove} />
         )}
         <div className="flex-1" />
         <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => noteEditor.send({ type: 'CLOSE' })}>
@@ -415,5 +424,43 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       {children}
     </div>
+  );
+}
+
+const CONFIRM_PHRASE = 'delete';
+
+/** Permanent deletion needs the user to type a phrase — no accidental one-click deletes. */
+function DeleteNoteDialog({ title, attachments, onConfirm }: { title: string; attachments: number; onConfirm: () => void }) {
+  const [typed, setTyped] = useState('');
+  const ok = typed.trim().toLowerCase() === CONFIRM_PHRASE;
+  return (
+    <AlertDialog onOpenChange={(open) => !open && setTyped('')}>
+      <AlertDialogTrigger asChild>
+        <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive">
+          <Trash2 className="size-3.5" /> Delete
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this note?</AlertDialogTitle>
+          <AlertDialogDescription>
+            “{title}”{attachments ? ` and its ${attachments} attachment${attachments === 1 ? '' : 's'}` : ''} will be permanently removed from this
+            device. This can’t be undone — unless you restore it from a backup.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <label className="space-y-1.5 text-sm">
+          <span className="text-muted-foreground">
+            Type <span className="font-mono font-semibold text-foreground">{CONFIRM_PHRASE}</span> to confirm
+          </span>
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={CONFIRM_PHRASE} autoComplete="off" autoFocus aria-label="Type delete to confirm" />
+        </label>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep note</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm} variant="destructive" disabled={!ok}>
+            Delete permanently
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
