@@ -41,7 +41,7 @@ export const MODULES: readonly LearningModule[] = [
     subject: 'medicine',
     title: 'Cardiovascular system',
     summary: 'Heart chambers, valves, coronaries and the systemic circulation in 3D — animated blood flow, the cardiac cycle (Wiggers diagram), interactive exhibits and personal study notes.',
-    levels: [...levelRange('c1', 'c4'), 'med'],
+    levels: [...levelRange('g9', 'c4'), 'med'],
     status: 'available',
     route: '/anatomy/cardiovascular',
     tags: ['3D', 'anatomy', 'physiology', 'notes'],
@@ -84,21 +84,60 @@ export interface ModuleFilter {
   level?: string;
   subject?: string;
   text?: string;
+  status?: ModuleStatus;
+  /** Module must carry this tag. */
+  tag?: string;
+  /** Only modules whose id is in this set. */
+  favorites?: ReadonlySet<string>;
 }
+
+export type ModuleSort = 'recommended' | 'title' | 'subject';
 
 export function filterModules(modules: readonly LearningModule[], f: ModuleFilter): LearningModule[] {
   const q = f.text?.trim().toLowerCase();
   return modules.filter((m) => {
     if (f.level && !m.levels.includes(f.level)) return false;
     if (f.subject && m.subject !== f.subject) return false;
+    if (f.status && m.status !== f.status) return false;
+    if (f.tag && !(m.tags ?? []).includes(f.tag)) return false;
+    if (f.favorites && !f.favorites.has(m.id)) return false;
     if (q && ![m.title, m.summary, ...(m.tags ?? [])].join(' ').toLowerCase().includes(q)) return false;
     return true;
   });
 }
 
-/** Available modules first, then by title. */
-export function sortModules(modules: readonly LearningModule[]): LearningModule[] {
-  return [...modules].sort((a, b) => (a.status === b.status ? a.title.localeCompare(b.title) : a.status === 'available' ? -1 : 1));
+/**
+ * recommended: favourites first, then available before planned, then title.
+ * title: A→Z. subject: by subject order, then title.
+ */
+export function sortModules(
+  modules: readonly LearningModule[],
+  sort: ModuleSort = 'recommended',
+  favorites: ReadonlySet<string> = new Set(),
+  subjects: readonly Subject[] = SUBJECTS,
+): LearningModule[] {
+  const byTitle = (a: LearningModule, b: LearningModule) => a.title.localeCompare(b.title);
+  const order = new Map(subjects.map((s, i) => [s.id, i]));
+  return [...modules].sort((a, b) => {
+    if (sort === 'title') return byTitle(a, b);
+    if (sort === 'subject') return (order.get(a.subject) ?? 99) - (order.get(b.subject) ?? 99) || byTitle(a, b);
+    const fav = Number(favorites.has(b.id)) - Number(favorites.has(a.id));
+    if (fav) return fav;
+    if (a.status !== b.status) return a.status === 'available' ? -1 : 1;
+    return byTitle(a, b);
+  });
+}
+
+/** All tags used by modules, most common first. */
+export function allTags(modules: readonly LearningModule[]): string[] {
+  const counts = new Map<string, number>();
+  for (const m of modules) for (const t of m.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+}
+
+/** Toggle membership of an id in a favourites list (returns a new list). */
+export function toggleFavorite(list: readonly string[], id: string): string[] {
+  return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
 
 export function moduleLevelsLabel(m: LearningModule): string {

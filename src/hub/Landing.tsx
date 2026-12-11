@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
-import { useAtom } from 'jotai';
-import { ArrowRight, FlaskConical, GraduationCap, HeartPulse, Landmark, Moon, Search, Sigma, Sun } from 'lucide-react';
+import { useAtom, useAtomValue } from 'jotai';
+import { ArrowRight, FlaskConical, GraduationCap, HeartPulse, Landmark, LayoutGrid, List, Moon, Search, Sigma, Star, Sun } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { themeAtom } from '@/core/state/atoms';
 import { cn } from '@/lib/utils';
-import { filterModules, moduleLevelsLabel, MODULES, sortModules, SUBJECTS, type LearningModule } from './model/catalog';
+import { allTags, filterModules, moduleLevelsLabel, MODULES, sortModules, SUBJECTS, toggleFavorite, type LearningModule } from './model/catalog';
 import { BANDS, LEVELS } from './model/levels';
 import { navigate } from './router';
-import { HUB_NAME, hubLevelAtom, hubSubjectAtom } from './state';
+import { HUB_NAME, hubFavoritesAtom, hubFavoritesOnlyAtom, hubLevelAtom, hubSortAtom, hubStatusAtom, hubSubjectAtom, hubTagAtom, hubViewAtom } from './state';
+
+const TAGS = allTags(MODULES);
 
 const ICONS: Record<string, typeof Sigma> = { HeartPulse, FlaskConical, Sigma, Landmark };
 const ALL = '__all__';
@@ -21,8 +24,34 @@ export function Landing() {
   const [level, setLevel] = useAtom(hubLevelAtom);
   const [subject, setSubject] = useAtom(hubSubjectAtom);
   const [text, setText] = useState('');
-  const modules = useMemo(() => sortModules(filterModules(MODULES, { level: level || undefined, subject: subject || undefined, text })), [level, subject, text]);
-  const bySubject = SUBJECTS.map((s) => ({ s, items: modules.filter((m) => m.subject === s.id) })).filter((g) => g.items.length);
+  const [view, setView] = useAtom(hubViewAtom);
+  const [favList] = useAtom(hubFavoritesAtom);
+  const [favOnly, setFavOnly] = useAtom(hubFavoritesOnlyAtom);
+  const [status, setStatus] = useAtom(hubStatusAtom);
+  const [tag, setTag] = useAtom(hubTagAtom);
+  const [sort, setSort] = useAtom(hubSortAtom);
+  const favorites = useMemo(() => new Set(favList), [favList]);
+  const modules = useMemo(
+    () =>
+      sortModules(
+        filterModules(MODULES, {
+          level: level || undefined,
+          subject: subject || undefined,
+          text,
+          status: status || undefined,
+          tag: tag || undefined,
+          favorites: favOnly ? favorites : undefined,
+        }),
+        sort,
+        favorites,
+      ),
+    [level, subject, text, status, tag, favOnly, favorites, sort],
+  );
+  const grouped = sort === 'subject';
+  const groups = grouped
+    ? SUBJECTS.map((s) => ({ s, items: modules.filter((m) => m.subject === s.id) })).filter((g) => g.items.length)
+    : [{ s: null, items: modules }].filter((g) => g.items.length);
+  const filtersActive = !!(favOnly || status || tag || subject || level || text);
 
   return (
     <div className="scene-backdrop h-full overflow-y-auto">
@@ -82,29 +111,95 @@ export function Landing() {
         </div>
       </section>
 
+      <div className="mx-auto mb-5 flex max-w-6xl flex-wrap items-center gap-2 px-6">
+        <button
+          onClick={() => setFavOnly(!favOnly)}
+          aria-pressed={favOnly}
+          className={cn('flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors', favOnly ? 'border-amber-400/60 bg-amber-400/15 text-amber-600 dark:text-amber-300' : 'bg-card/70 hover:bg-accent/60')}
+        >
+          <Star className={cn('size-3.5', favOnly && 'fill-current')} /> Favourites{favList.length ? ` (${favList.length})` : ''}
+        </button>
+        <ToggleGroup type="single" size="sm" value={status || 'all'} onValueChange={(v) => v && setStatus(v === 'all' ? '' : (v as 'available' | 'planned'))} className="rounded-lg border bg-card/70">
+          <ToggleGroupItem value="all" className="h-8 px-3 text-xs">All</ToggleGroupItem>
+          <ToggleGroupItem value="available" className="h-8 px-3 text-xs">Available</ToggleGroupItem>
+          <ToggleGroupItem value="planned" className="h-8 px-3 text-xs">Planned</ToggleGroupItem>
+        </ToggleGroup>
+        <Select value={tag || ALL} onValueChange={(v) => setTag(v === ALL ? '' : v)}>
+          <SelectTrigger size="sm" className="h-8 w-36 bg-card/70 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL} className="text-xs">Any tag</SelectItem>
+            {TAGS.map((t) => (
+              <SelectItem key={t} value={t} className="text-xs">#{t}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {filtersActive && (
+          <button
+            className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            onClick={() => {
+              setFavOnly(false);
+              setStatus('');
+              setTag('');
+              setSubject('');
+              setLevel('');
+              setText('');
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+        <div className="flex-1" />
+        <span className="text-xs text-muted-foreground">{modules.length} module{modules.length === 1 ? '' : 's'}</span>
+        <Select value={sort} onValueChange={(v) => setSort(v as typeof sort)}>
+          <SelectTrigger size="sm" className="h-8 w-40 bg-card/70 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="subject" className="text-xs">Group by subject</SelectItem>
+            <SelectItem value="recommended" className="text-xs">Favourites first</SelectItem>
+            <SelectItem value="title" className="text-xs">A–Z</SelectItem>
+          </SelectContent>
+        </Select>
+        <ToggleGroup type="single" size="sm" value={view} onValueChange={(v) => v && setView(v as 'grid' | 'list')} className="rounded-lg border bg-card/70" aria-label="Layout">
+          <ToggleGroupItem value="grid" className="size-8" aria-label="Grid view" title="Grid view">
+            <LayoutGrid className="size-4" />
+          </ToggleGroupItem>
+          <ToggleGroupItem value="list" className="size-8" aria-label="List view" title="List view">
+            <List className="size-4" />
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+
       <main className="mx-auto max-w-6xl space-y-10 px-6 pb-16">
-        {bySubject.length === 0 && (
+        {groups.length === 0 && (
           <div className="rounded-xl border bg-card/70 p-8 text-center text-sm text-muted-foreground">
-            Nothing for this level yet. Try “Any level”, or check back — new subjects are on the way.
+            {favOnly && favList.length === 0
+              ? 'No favourites yet — tap the ☆ on a module to add it.'
+              : 'Nothing matches these filters yet. Try “Any level” or clear the filters — new subjects are on the way.'}
           </div>
         )}
-        {bySubject.map(({ s, items }) => {
-          const Icon = ICONS[s.icon] ?? Sigma;
+        {groups.map(({ s, items }) => {
+          const Icon = s ? (ICONS[s.icon] ?? Sigma) : Sigma;
           return (
-            <section key={s.id}>
-              <div className="mb-3 flex items-center gap-2">
-                <span className="grid size-8 place-items-center rounded-lg" style={{ background: `${s.color}26`, color: s.color }}>
-                  <Icon className="size-4" />
-                </span>
-                <div>
-                  <h2 className="text-lg font-semibold">{s.name}</h2>
-                  <p className="text-xs text-muted-foreground">{s.description}</p>
+            <section key={s?.id ?? 'all'}>
+              {s && (
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="grid size-8 place-items-center rounded-lg" style={{ background: `${s.color}26`, color: s.color }}>
+                    <Icon className="size-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-lg font-semibold">{s.name}</h2>
+                    <p className="text-xs text-muted-foreground">{s.description}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((m) => (
-                  <ModuleCard key={m.id} module={m} color={s.color} />
-                ))}
+              )}
+              <div className={view === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-2'}>
+                {items.map((m) => {
+                  const subj = SUBJECTS.find((x) => x.id === m.subject)!;
+                  return view === 'grid' ? <ModuleCard key={m.id} module={m} color={subj.color} /> : <ModuleRow key={m.id} module={m} color={subj.color} subject={subj.name} />;
+                })}
               </div>
             </section>
           );
@@ -132,6 +227,7 @@ function ModuleCard({ module: m, color }: { module: LearningModule; color: strin
       <div className="flex items-start gap-2">
         <h3 className="flex-1 text-base font-semibold leading-snug">{m.title}</h3>
         {!available && <Badge variant="outline">Planned</Badge>}
+        <FavoriteButton id={m.id} />
       </div>
       <p className="mt-1.5 flex-1 text-sm text-muted-foreground">{m.summary}</p>
       <div className="mt-4 flex flex-wrap items-center gap-1.5">
@@ -162,5 +258,56 @@ function Chip({ active, color, children, onClick }: { active: boolean; color?: s
     >
       {children}
     </button>
+  );
+}
+
+function FavoriteButton({ id }: { id: string }) {
+  const [favs, setFavs] = useAtom(hubFavoritesAtom);
+  const on = favs.includes(id);
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        setFavs(toggleFavorite(favs, id));
+      }}
+      aria-pressed={on}
+      aria-label={on ? 'Remove from favourites' : 'Add to favourites'}
+      title={on ? 'Remove from favourites' : 'Add to favourites'}
+      className={cn('-mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-accent/60', on ? 'text-amber-400' : 'text-muted-foreground')}
+    >
+      <Star className={cn('size-4', on && 'fill-current')} />
+    </button>
+  );
+}
+
+function ModuleRow({ module: m, color, subject }: { module: LearningModule; color: string; subject: string }) {
+  const available = m.status === 'available';
+  const favs = useAtomValue(hubFavoritesAtom);
+  return (
+    <article
+      className={cn('flex items-center gap-3 rounded-xl border bg-card/85 px-4 py-3 backdrop-blur transition', available ? 'cursor-pointer hover:bg-accent/40' : 'opacity-70')}
+      onClick={() => available && m.route && navigate(m.route)}
+    >
+      <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: color }} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <h3 className="truncate text-sm font-semibold">{m.title}</h3>
+          {!available && <Badge variant="outline" className="text-[10px]">Planned</Badge>}
+          {favs.includes(m.id) && <span className="sr-only">Favourite</span>}
+        </div>
+        <p className="truncate text-xs text-muted-foreground">
+          {subject} · {m.summary}
+        </p>
+      </div>
+      <Badge variant="secondary" className="hidden shrink-0 gap-1 sm:flex">
+        <GraduationCap className="size-3" /> {moduleLevelsLabel(m)}
+      </Badge>
+      <FavoriteButton id={m.id} />
+      {available && (
+        <Button size="sm" variant="secondary" className="h-8" onClick={(e) => (e.stopPropagation(), m.route && navigate(m.route))}>
+          Open <ArrowRight className="size-4" />
+        </Button>
+      )}
+    </article>
   );
 }

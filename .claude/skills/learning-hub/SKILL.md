@@ -37,7 +37,8 @@ Append to `SUBJECTS` (id, name, description, accent colour, lucide icon name) an
 
 ## Level tagging guidance
 Tag the levels a module is *designed for* (content depth, vocabulary), not everything it could be
-used by. The anatomy atlas is College Y1–Y4 + Medical school. Grade-school versions of a topic should
+used by. The anatomy atlas is Grades 9–12 + College Y1–Y4 + Medical school (it was inspired by a 9th grader;
+its reference notes are college/med depth — a simplified high-school reading level is a planned addition). Grade-school versions of a topic should
 be separate modules (or profile/level-limited content inside an app), not one module tagged K-med.
 
 ## Conventions
