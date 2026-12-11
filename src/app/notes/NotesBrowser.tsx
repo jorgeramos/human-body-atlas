@@ -1,17 +1,18 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
-import { ArrowUpRight, Download, Image, Paperclip, Plus, Search, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Download, Image, ListChecks, Paperclip, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { dateRange, facets, filterNotes, groupByDay, SOURCE_KINDS, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
+import { dateRange, facets, filterNotes, groupByDay, selectAllState, SOURCE_KINDS, toggleAllVisible, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
 import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
 import { MODULES as HUB_MODULES, resolveModuleId, SUBJECTS } from '@/hub/model/catalog';
 import type { backupStatus } from '@/core/model/notes';
 import { useBackup } from './useBackup';
 import { cn } from '@/lib/utils';
-import { useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
+import { notesRepo, useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 
 const DATES: { id: DatePreset; label: string }[] = [
   { id: 'all', label: 'Any time' },
@@ -63,6 +64,26 @@ export function NotesBrowser() {
     [all, f, expand],
   );
   const groups = groupByDay(filtered);
+  // Bulk selection: "all shown" follows the current filters (a module, or everything).
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const visibleIds = filtered.map((n) => n.id);
+  const pickedNotes = all.filter((n) => picked.has(n.id));
+  const pickedMedia = pickedNotes.reduce((a, n) => a + n.attachments.length, 0);
+  const allState = selectAllState(visibleIds, picked);
+  const scopeLabel = f.module ? (HUB_MODULES.find((m) => m.id === f.module)?.title ?? 'this module') : 'all subjects & modules';
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const deletePicked = async () => {
+    for (const n of pickedNotes) await notesRepo.remove(n.id);
+    setPicked(new Set());
+    setSelecting(false);
+  };
   const active = !!(f.text || f.topic || f.module || f.tags.length || f.feature || f.sourceKind || f.date !== 'all' || f.hasMedia);
 
   return (
@@ -178,6 +199,58 @@ export function NotesBrowser() {
           )}
         </div>
       </div>
+      {all.length > 0 && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-[11px]">
+          {selecting ? (
+            <>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[var(--primary)]"
+                  checked={allState === 'all'}
+                  ref={(el) => {
+                    if (el) el.indeterminate = allState === 'some';
+                  }}
+                  onChange={() => setPicked(toggleAllVisible(visibleIds, picked))}
+                  aria-label={`Select all ${visibleIds.length} shown`}
+                />
+                All {visibleIds.length} shown <span className="text-muted-foreground">({scopeLabel})</span>
+              </label>
+              <div className="flex-1" />
+              <ConfirmDeleteDialog
+                title={`Delete ${pickedNotes.length} note${pickedNotes.length === 1 ? '' : 's'}?`}
+                description={`${pickedNotes.length} note${pickedNotes.length === 1 ? '' : 's'}${pickedMedia ? ` and ${pickedMedia} attachment${pickedMedia === 1 ? '' : 's'}` : ''} will be permanently removed from this device.`}
+                onConfirm={deletePicked}
+                trigger={
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-destructive" disabled={pickedNotes.length === 0}>
+                    <Trash2 className="size-3.5" /> Delete ({pickedNotes.length})
+                  </Button>
+                }
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2 text-[11px]"
+                onClick={() => {
+                  setSelecting(false);
+                  setPicked(new Set());
+                }}
+              >
+                Done
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="flex-1 text-muted-foreground">
+                {filtered.length} note{filtered.length === 1 ? '' : 's'} · {scopeLabel}
+              </span>
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setSelecting(true)}>
+                <ListChecks className="size-3.5" /> Select
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {notes && all.length === 0 && (
           <div className="p-4 text-center text-xs text-muted-foreground">
@@ -191,7 +264,7 @@ export function NotesBrowser() {
             <p className="sticky top-0 z-[1] mb-1 bg-card/90 px-1 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur">{dayLabel(g.day)}</p>
             <div className="space-y-1.5">
               {g.notes.map((n) => (
-                <NoteCard key={n.id} note={n} />
+                <NoteCard key={n.id} note={n} selecting={selecting} checked={picked.has(n.id)} onToggle={() => toggle(n.id)} />
               ))}
             </div>
           </div>
@@ -238,7 +311,19 @@ function FilterChip({ active, children, ...rest }: { active: boolean; children: 
   );
 }
 
-export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }) {
+export function NoteCard({
+  note: n,
+  compact,
+  selecting,
+  checked,
+  onToggle,
+}: {
+  note: Note;
+  compact?: boolean;
+  selecting?: boolean;
+  checked?: boolean;
+  onToggle?: () => void;
+}) {
   const noteEditor = useNoteEditor();
   const { inModule, openFeature, openModule } = useOpenInModule();
   const mod = noteModule(n);
@@ -247,11 +332,16 @@ export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }
     <div
       role="button"
       tabIndex={0}
-      onClick={() => noteEditor.send({ type: 'OPEN', noteId: n.id })}
-      onKeyDown={(e) => e.key === 'Enter' && noteEditor.send({ type: 'OPEN', noteId: n.id })}
-      className="cursor-pointer rounded-lg border bg-background/40 p-2 text-xs transition-colors hover:bg-accent/40"
+      onClick={() => (selecting ? onToggle?.() : noteEditor.send({ type: 'OPEN', noteId: n.id }))}
+      onKeyDown={(e) => e.key === 'Enter' && (selecting ? onToggle?.() : noteEditor.send({ type: 'OPEN', noteId: n.id }))}
+      aria-pressed={selecting ? checked : undefined}
+      className={cn(
+        'cursor-pointer rounded-lg border bg-background/40 p-2 text-xs transition-colors hover:bg-accent/40',
+        selecting && checked && 'border-destructive/60 bg-destructive/10',
+      )}
     >
       <div className="flex items-start gap-2">
+        {selecting && <input type="checkbox" readOnly checked={!!checked} className="mt-0.5 size-3.5 shrink-0 accent-[var(--destructive)]" aria-label={`Select ${n.title}`} tabIndex={-1} />}
         <p className="min-w-0 flex-1 font-medium leading-snug">{n.title}</p>
         {n.attachments.length > 0 && (
           <span className="flex items-center gap-0.5 text-muted-foreground">
@@ -259,7 +349,7 @@ export function NoteCard({ note: n, compact }: { note: Note; compact?: boolean }
             {n.attachments.length}
           </span>
         )}
-        {!inModule && mod?.route && (
+        {!inModule && !selecting && mod?.route && (
           <button
             onClick={(e) => {
               e.stopPropagation();

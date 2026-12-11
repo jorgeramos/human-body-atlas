@@ -327,3 +327,19 @@ export function planImport(local: readonly Note[], incoming: readonly Note[]): I
   }
   return { write, skipped };
 }
+
+export type SelectAllState = 'none' | 'some' | 'all';
+
+/** Tri-state of a "select all shown" checkbox. */
+export function selectAllState(visible: readonly string[], selected: ReadonlySet<string>): SelectAllState {
+  const n = visible.filter((id) => selected.has(id)).length;
+  return n === 0 ? 'none' : n === visible.length ? 'all' : 'some';
+}
+
+/** Toggle "select all shown": if all visible are selected, unselect them; otherwise select them all. */
+export function toggleAllVisible(visible: readonly string[], selected: ReadonlySet<string>): Set<string> {
+  const next = new Set(selected);
+  if (visible.length > 0 && selectAllState(visible, selected) === 'all') for (const id of visible) next.delete(id);
+  else for (const id of visible) next.add(id);
+  return next;
+}

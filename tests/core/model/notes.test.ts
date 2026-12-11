@@ -359,3 +359,16 @@ describe('planImport', () => {
     expect(planImport(local, [mk('a', '2026-01-02')]).skipped).toHaveLength(1);
   });
 });
+
+import { selectAllState, toggleAllVisible } from '../../../src/core/model/notes';
+
+describe('bulk selection', () => {
+  it('computes tri-state and toggles all visible', () => {
+    expect(selectAllState(['a', 'b'], new Set())).toBe('none');
+    expect(selectAllState(['a', 'b'], new Set(['a', 'z']))).toBe('some');
+    expect(selectAllState(['a', 'b'], new Set(['a', 'b']))).toBe('all');
+    expect([...toggleAllVisible(['a', 'b'], new Set(['z']))].sort()).toEqual(['a', 'b', 'z']);
+    expect([...toggleAllVisible(['a', 'b'], new Set(['a', 'b', 'z']))]).toEqual(['z']);
+    expect([...toggleAllVisible([], new Set(['z']))]).toEqual(['z']);
+  });
+});
