@@ -16,6 +16,11 @@
   for subject-level notes). Subject is derived from the module. Retired ids resolve through
   `SUBJECT_ALIASES` / `MODULE_ALIASES` (`noteContext`), so renames/moves never touch stored notes.
 - `topic` is the note's free-text discipline (was `subject` in v1).
+- Deletion lifecycle: **Trash** (`trashedAt`, content kept, restorable for `TRASH_DAYS` = 30) →
+  **deletion record** (`deletedAt`, content/links/media wiped; created by Delete forever, Empty Trash,
+  or automatic expiry on app load). Trash/restore/delete all bump `updatedAt`, so newest-wins
+  propagates them through imports and future sync; an older copy can never resurrect a deletion.
+  Backups include trashed notes and deletion records. Never hard-delete a note row.
 - Linked features use canonical ids (`HRA_…`, `cv.…`); legacy ids are migrated (`canonicalFeatureIds`).
 - Export bundle v2: `{ format: 'study-hub-notes', version: 2, notes, media(dataURLs) }`. `parseBundle`
   still reads v1 (`human-body-notes`) and normalises it (`normalizeNote`). Bump `version` for breaking

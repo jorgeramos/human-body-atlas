@@ -76,6 +76,13 @@ export interface Note {
   studiedOn: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Deletion record ("tombstone"): set when the note is deleted. Content is wiped, but the record
+   * stays (and is exported) so deletions propagate through imports/sync with newest-wins.
+   */
+  deletedAt?: string;
+  /** In the Trash since this time (content kept, restorable until purged after TRASH_DAYS). */
+  trashedAt?: string;
 }
 
 export const DEFAULT_TOPICS = ['Anatomy', 'Physiology', 'Pathology', 'Pharmacology', 'Histology', 'Embryology', 'Clinical'];
@@ -342,4 +349,73 @@ export function toggleAllVisible(visible: readonly string[], selected: ReadonlyS
   if (visible.length > 0 && selectAllState(visible, selected) === 'all') for (const id of visible) next.delete(id);
   else for (const id of visible) next.add(id);
   return next;
+}
+
+export const isDeleted = (n: Pick<Note, 'deletedAt'>): boolean => !!n.deletedAt;
+
+/** Notes that are neither in the Trash nor deletion records. */
+export function liveNotes<T extends Pick<Note, 'deletedAt' | 'trashedAt'>>(notes: readonly T[]): T[] {
+  return notes.filter((n) => !n.deletedAt && !n.trashedAt);
+}
+
+// ── Trash (30-day grace period) ───────────────────────────────────────────────
+
+export const TRASH_DAYS = 30;
+const DAY = 86_400_000;
+
+export const isTrashed = (n: Pick<Note, 'deletedAt' | 'trashedAt'>): boolean => !!n.trashedAt && !n.deletedAt;
+
+/** Notes currently in the Trash, most recently trashed first. */
+export function trashedNotes(notes: readonly Note[]): Note[] {
+  return notes.filter(isTrashed).sort((a, b) => b.trashedAt!.localeCompare(a.trashedAt!));
+}
+
+export function moveToTrash(n: Note, now: Date): Note {
+  const ts = now.toISOString();
+  return { ...n, trashedAt: ts, updatedAt: ts };
+}
+
+export function restoreFromTrash(n: Note, now: Date): Note {
+  const { trashedAt: _gone, ...rest } = n;
+  return { ...rest, updatedAt: now.toISOString() };
+}
+
+/** Whole days left before a trashed note is permanently deleted (0 = due now). */
+export function trashDaysLeft(n: Pick<Note, 'trashedAt'>, now: Date, days = TRASH_DAYS): number {
+  if (!n.trashedAt) return days;
+  const left = (new Date(n.trashedAt).getTime() + days * DAY - now.getTime()) / DAY;
+  return Math.max(0, Math.ceil(left));
+}
+
+/** Trashed notes whose grace period has ended (to be turned into deletion records). */
+export function expiredTrash(notes: readonly Note[], now: Date, days = TRASH_DAYS): Note[] {
+  return notes.filter((n) => isTrashed(n) && now.getTime() - new Date(n.trashedAt!).getTime() >= days * DAY);
+}
+
+/**
+ * Turn a note into a deletion record: content, links and attachments are wiped (privacy),
+ * identity, context and timestamps are kept so the deletion wins over older copies.
+ */
+export function tombstone(n: Note, now: Date): Note {
+  const ts = now.toISOString();
+  return {
+    id: n.id,
+    title: '',
+    body: '',
+    topic: '',
+    tags: [],
+    features: [],
+    attachments: [],
+    context: n.context,
+    studiedOn: n.studiedOn,
+    createdAt: n.createdAt,
+    updatedAt: ts,
+    deletedAt: ts,
+  };
+}
+
+/** Media ids referenced by `before` but not by `after` (to remove when a note is replaced/deleted). */
+export function orphanedMedia(before: Pick<Note, 'attachments'> | undefined, after: Pick<Note, 'attachments'>): string[] {
+  const keep = new Set(after.attachments.map((a) => a.mediaId).filter(Boolean));
+  return (before?.attachments ?? []).map((a) => a.mediaId).filter((m): m is string => !!m && !keep.has(m));
 }

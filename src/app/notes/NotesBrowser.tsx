@@ -1,17 +1,17 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
-import { ArrowUpRight, Download, Image, ListChecks, Paperclip, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Download, Image, ListChecks, NotebookPen, Paperclip, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { dateRange, facets, filterNotes, groupByDay, selectAllState, SOURCE_KINDS, toggleAllVisible, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
-import { notesFilterAtom, selectedAtom } from '@/core/state/atoms';
+import { dateRange, facets, filterNotes, groupByDay, selectAllState, SOURCE_KINDS, toggleAllVisible, TRASH_DAYS, trashDaysLeft, type DatePreset, type Note, type SourceKind } from '@/core/model/notes';
+import { notesFilterAtom, notesUndoAtom, notesViewAtom, selectedAtom } from '@/core/state/atoms';
 import { MODULES as HUB_MODULES, resolveModuleId, SUBJECTS } from '@/hub/model/catalog';
 import type { backupStatus } from '@/core/model/notes';
 import { useBackup } from './useBackup';
 import { cn } from '@/lib/utils';
-import { notesRepo, useAllNotes, useFeatureExpander, useFeatureName } from './useNotes';
+import { notesRepo, useAllNotes, useFeatureExpander, useFeatureName, useTrash } from './useNotes';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 
 const DATES: { id: DatePreset; label: string }[] = [
@@ -63,12 +63,22 @@ export function NotesBrowser() {
       ),
     [all, f, expand],
   );
+  const [view, setView] = useAtom(notesViewAtom);
+  const [undo, setUndo] = useAtom(notesUndoAtom);
+  const trashAll = useTrash() ?? [];
+  const trash = useMemo(() => filterNotes(trashAll, { text: f.text, module: f.module || undefined }, undefined, resolveModuleId), [trashAll, f.text, f.module]);
+  const inTrash = view === 'trash';
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo, setUndo]);
   const groups = groupByDay(filtered);
   // Bulk selection: "all shown" follows the current filters (a module, or everything).
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const visibleIds = filtered.map((n) => n.id);
-  const pickedNotes = all.filter((n) => picked.has(n.id));
+  const visibleIds = (inTrash ? trash : filtered).map((n) => n.id);
+  const pickedNotes = (inTrash ? trashAll : all).filter((n) => picked.has(n.id));
   const pickedMedia = pickedNotes.reduce((a, n) => a + n.attachments.length, 0);
   const allState = selectAllState(visibleIds, picked);
   const scopeLabel = f.module ? (HUB_MODULES.find((m) => m.id === f.module)?.title ?? 'this module') : 'all subjects & modules';
@@ -79,11 +89,28 @@ export function NotesBrowser() {
       else next.add(id);
       return next;
     });
-  const deletePicked = async () => {
-    for (const n of pickedNotes) await notesRepo.remove(n.id);
+  const endSelection = () => {
     setPicked(new Set());
     setSelecting(false);
   };
+  const trashPicked = async () => {
+    const ids = pickedNotes.map((n) => n.id);
+    for (const id of ids) await notesRepo.trash(id);
+    setUndo({ ids, at: Date.now() });
+    endSelection();
+  };
+  const restorePicked = async () => {
+    for (const n of pickedNotes) await notesRepo.restore(n.id);
+    endSelection();
+  };
+  const purgePicked = async () => {
+    for (const n of pickedNotes) await notesRepo.remove(n.id);
+    endSelection();
+  };
+  const emptyTrash = async () => {
+    for (const n of trashAll) await notesRepo.remove(n.id);
+  };
+  const trashMedia = trashAll.reduce((a, n) => a + n.attachments.length, 0);
   const active = !!(f.text || f.topic || f.module || f.tags.length || f.feature || f.sourceKind || f.date !== 'all' || f.hasMedia);
 
   return (
@@ -199,7 +226,44 @@ export function NotesBrowser() {
           )}
         </div>
       </div>
-      {all.length > 0 && (
+      <div className="flex shrink-0 gap-1 border-b px-2 pt-1.5">
+        {(['notes', 'trash'] as const).map((v) => (
+          <button
+            key={v}
+            onClick={() => {
+              setView(v);
+              endSelection();
+            }}
+            className={cn(
+              'flex items-center gap-1 rounded-t-md border-b-2 px-2.5 py-1 text-[11px] font-medium transition-colors',
+              view === v ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {v === 'notes' ? <NotebookPen className="size-3.5" /> : <Trash2 className="size-3.5" />}
+            {v === 'notes' ? `Notes (${all.length})` : `Trash (${trashAll.length})`}
+          </button>
+        ))}
+      </div>
+      {undo && (
+        <div className="mx-2 mt-2 flex items-center gap-2 rounded-md border bg-accent/40 px-2 py-1.5 text-[11px]">
+          <span className="flex-1">
+            Moved {undo.ids.length} note{undo.ids.length === 1 ? '' : 's'} to Trash.
+          </span>
+          <button
+            className="font-medium text-primary hover:underline"
+            onClick={async () => {
+              for (const id of undo.ids) await notesRepo.restore(id);
+              setUndo(null);
+            }}
+          >
+            Undo
+          </button>
+          <button className="text-muted-foreground hover:text-foreground" onClick={() => setView('trash')}>
+            View Trash
+          </button>
+        </div>
+      )}
+      {(inTrash ? trashAll.length > 0 : all.length > 0) && (
         <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-[11px]">
           {selecting ? (
             <>
@@ -217,16 +281,27 @@ export function NotesBrowser() {
                 All {visibleIds.length} shown <span className="text-muted-foreground">({scopeLabel})</span>
               </label>
               <div className="flex-1" />
-              <ConfirmDeleteDialog
-                title={`Delete ${pickedNotes.length} note${pickedNotes.length === 1 ? '' : 's'}?`}
-                description={`${pickedNotes.length} note${pickedNotes.length === 1 ? '' : 's'}${pickedMedia ? ` and ${pickedMedia} attachment${pickedMedia === 1 ? '' : 's'}` : ''} will be permanently removed from this device.`}
-                onConfirm={deletePicked}
-                trigger={
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-destructive" disabled={pickedNotes.length === 0}>
-                    <Trash2 className="size-3.5" /> Delete ({pickedNotes.length})
+              {inTrash ? (
+                <>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={pickedNotes.length === 0} onClick={restorePicked}>
+                    <RotateCcw className="size-3.5" /> Restore ({pickedNotes.length})
                   </Button>
-                }
-              />
+                  <ConfirmDeleteDialog
+                    title={`Delete ${pickedNotes.length} note${pickedNotes.length === 1 ? '' : 's'} forever?`}
+                    description={`${pickedNotes.length} note${pickedNotes.length === 1 ? '' : 's'}${pickedMedia ? ` and ${pickedMedia} attachment${pickedMedia === 1 ? '' : 's'}` : ''} will be permanently removed from this device.`}
+                    onConfirm={purgePicked}
+                    trigger={
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-destructive" disabled={pickedNotes.length === 0}>
+                        <Trash2 className="size-3.5" /> Delete forever ({pickedNotes.length})
+                      </Button>
+                    }
+                  />
+                </>
+              ) : (
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-destructive" disabled={pickedNotes.length === 0} onClick={trashPicked}>
+                  <Trash2 className="size-3.5" /> Move to Trash ({pickedNotes.length})
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="secondary"
@@ -241,25 +316,49 @@ export function NotesBrowser() {
             </>
           ) : (
             <>
-              <span className="flex-1 text-muted-foreground">
-                {filtered.length} note{filtered.length === 1 ? '' : 's'} · {scopeLabel}
+              <span className="flex-1 truncate text-muted-foreground">
+                {inTrash
+                  ? `${trash.length} in Trash · deleted forever after ${TRASH_DAYS} days`
+                  : `${filtered.length} note${filtered.length === 1 ? '' : 's'} · ${scopeLabel}`}
               </span>
               <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setSelecting(true)}>
                 <ListChecks className="size-3.5" /> Select
               </Button>
+              {inTrash && (
+                <ConfirmDeleteDialog
+                  title="Empty the Trash?"
+                  description={`All ${trashAll.length} note${trashAll.length === 1 ? '' : 's'} in the Trash${trashMedia ? ` and ${trashMedia} attachment${trashMedia === 1 ? '' : 's'}` : ''} will be permanently removed from this device.`}
+                  onConfirm={emptyTrash}
+                  trigger={
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-destructive">
+                      Empty Trash
+                    </Button>
+                  }
+                />
+              )}
             </>
           )}
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {notes && all.length === 0 && (
+        {inTrash && trashAll.length === 0 && (
+          <div className="p-4 text-center text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Trash is empty</p>
+            <p className="mt-1">Deleted notes stay here for {TRASH_DAYS} days so you can restore them.</p>
+          </div>
+        )}
+        {inTrash &&
+          trash.map((n) => (
+            <TrashCard key={n.id} note={n} selecting={selecting} checked={picked.has(n.id)} onToggle={() => toggle(n.id)} />
+          ))}
+        {!inTrash && notes && all.length === 0 && (
           <div className="p-4 text-center text-xs text-muted-foreground">
             <p className="font-medium text-foreground">No personal notes yet</p>
             <p className="mt-1">Select a structure and press “New” to write a note linked to it — from class, a book, a video…</p>
           </div>
         )}
-        {all.length > 0 && filtered.length === 0 && <p className="p-4 text-center text-xs text-muted-foreground">No notes match these filters.</p>}
-        {groups.map((g) => (
+        {!inTrash && all.length > 0 && filtered.length === 0 && <p className="p-4 text-center text-xs text-muted-foreground">No notes match these filters.</p>}
+        {!inTrash && groups.map((g) => (
           <div key={g.day} className="mb-3">
             <p className="sticky top-0 z-[1] mb-1 bg-card/90 px-1 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur">{dayLabel(g.day)}</p>
             <div className="space-y-1.5">
@@ -407,6 +506,46 @@ function BackupBanner({ status, lastExport, persisted, onExport }: { status: Ret
       <Button size="sm" variant="secondary" className="h-6 px-2 text-[11px]" onClick={onExport}>
         Export
       </Button>
+    </div>
+  );
+}
+
+/** A note in the Trash: deleted date, days left, Restore / Delete forever. */
+function TrashCard({ note: n, selecting, checked, onToggle }: { note: Note; selecting: boolean; checked: boolean; onToggle: () => void }) {
+  const left = trashDaysLeft(n, new Date());
+  const mod = noteModule(n);
+  return (
+    <div
+      role={selecting ? 'button' : undefined}
+      onClick={selecting ? onToggle : undefined}
+      className={cn('mb-1.5 rounded-lg border border-dashed bg-background/30 p-2 text-xs', selecting && 'cursor-pointer', selecting && checked && 'border-destructive/60 bg-destructive/10')}
+    >
+      <div className="flex items-start gap-2">
+        {selecting && <input type="checkbox" readOnly checked={checked} className="mt-0.5 size-3.5 shrink-0 accent-[var(--destructive)]" aria-label={`Select ${n.title}`} tabIndex={-1} />}
+        <div className="min-w-0 flex-1">
+          <p className="font-medium leading-snug text-muted-foreground line-through decoration-muted-foreground/40">{n.title}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {[mod?.title, `Deleted ${new Date(n.trashedAt!).toLocaleDateString()}`, left === 0 ? 'deleting soon' : `${left} day${left === 1 ? '' : 's'} left`].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        {!selecting && (
+          <div className="flex shrink-0 gap-1">
+            <Button size="sm" variant="secondary" className="h-6 px-2 text-[11px]" onClick={() => notesRepo.restore(n.id)}>
+              <RotateCcw className="size-3" /> Restore
+            </Button>
+            <ConfirmDeleteDialog
+              title="Delete this note forever?"
+              description={`“${n.title}”${n.attachments.length ? ` and its ${n.attachments.length} attachment${n.attachments.length === 1 ? '' : 's'}` : ''} will be permanently removed from this device.`}
+              onConfirm={() => notesRepo.remove(n.id)}
+              trigger={
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-destructive" aria-label="Delete forever">
+                  <Trash2 className="size-3" />
+                </Button>
+              }
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

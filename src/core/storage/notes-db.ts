@@ -1,5 +1,5 @@
 import Dexie, { liveQuery, type Table } from 'dexie';
-import { canonicalFeatureIds, makeBundle, normalizeNote, parseBundle, planImport, type ContextInference, type Note, type NoteContext, type NotesBundle } from '../model/notes';
+import { canonicalFeatureIds, expiredTrash, makeBundle, moveToTrash, normalizeNote, orphanedMedia, parseBundle, planImport, restoreFromTrash, tombstone, type ContextInference, type Note, type NoteContext, type NotesBundle } from '../model/notes';
 
 /**
  * Personal notes database (IndexedDB via Dexie).
@@ -55,7 +55,13 @@ export interface NotesRepository {
   watch(fn: (notes: Note[]) => void): () => void;
   byFeature(featureIds: string[]): Promise<Note[]>;
   save(note: Note): Promise<void>;
+  /** Move to Trash (restorable for TRASH_DAYS). */
+  trash(id: string): Promise<void>;
+  restore(id: string): Promise<void>;
+  /** Permanently delete: replace with a contentless deletion record and remove media. */
   remove(id: string): Promise<void>;
+  /** Permanently delete trashed notes whose grace period ended. Returns how many. */
+  purgeExpired(now?: Date): Promise<number>;
   putMedia(id: string, blob: Blob): Promise<void>;
   getMedia(id: string): Promise<Blob | undefined>;
   removeMedia(id: string): Promise<void>;
@@ -82,12 +88,30 @@ export class DexieNotesRepository implements NotesRepository {
     await this.db.notes.put(note);
   }
 
+  async trash(id: string) {
+    const n = await this.db.notes.get(id);
+    if (n && !n.deletedAt && !n.trashedAt) await this.db.notes.put(moveToTrash(n, new Date()));
+  }
+
+  async restore(id: string) {
+    const n = await this.db.notes.get(id);
+    if (n?.trashedAt && !n.deletedAt) await this.db.notes.put(restoreFromTrash(n, new Date()));
+  }
+
+  async purgeExpired(now = new Date()) {
+    const due = expiredTrash(await this.db.notes.toArray(), now);
+    for (const n of due) await this.remove(n.id);
+    return due.length;
+  }
+
+  /** Permanent delete = replace with a deletion record (content wiped) and remove its media files. */
   async remove(id: string) {
     await this.db.transaction('rw', this.db.notes, this.db.media, async () => {
       const note = await this.db.notes.get(id);
-      const media = (note?.attachments ?? []).map((a) => a.mediaId).filter((m): m is string => !!m);
-      await this.db.media.bulkDelete(media);
-      await this.db.notes.delete(id);
+      if (!note || note.deletedAt) return;
+      const dead = tombstone(note, new Date());
+      await this.db.media.bulkDelete(orphanedMedia(note, dead));
+      await this.db.notes.put(dead);
     });
   }
 
@@ -140,6 +164,11 @@ export async function importNotes(
   for (const [id, url] of Object.entries(bundle.media)) {
     if (wanted.has(id)) await repo.putMedia(id, await (await fetch(url)).blob());
   }
-  for (const n of plan.write) await repo.save(n);
+  const localById = new Map((await repo.list()).map((n) => [n.id, n]));
+  for (const n of plan.write) {
+    // A replacement (or an imported deletion record) may drop files the local copy had.
+    for (const m of orphanedMedia(localById.get(n.id), n)) await repo.removeMedia(m);
+    await repo.save(n);
+  }
   return { imported: plan.write.length, skipped: plan.skipped.length };
 }

@@ -53,6 +53,10 @@ export const cyclePanelOpenAtom = atomWithStorage<boolean>('hb.cyclePanel', true
 // ── Cross-route intent: a feature to select & zoom to once a module's 3D scene is ready.
 export const pendingFocusAtom = atom<string | null>(null);
 
+// ── Notes list: which view, and the last move-to-Trash (for the Undo banner)
+export const notesViewAtom = atom<'notes' | 'trash'>('notes');
+export const notesUndoAtom = atom<{ ids: string[]; at: number } | null>(null);
+
 // ── Personal notes: last successful export (ISO), for backup reminders
 export const notesLastExportAtom = atomWithStorage<string | null>('hb.notes.lastExport', null, undefined, opts);
 

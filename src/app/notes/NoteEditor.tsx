@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useStore } from 'jotai';
+import { useSetAtom, useStore } from 'jotai';
 import { useSelector } from '@xstate/react';
 import { Box, FileText, Link2, MousePointerClick, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import {
   attachmentKind,
   createNote,
   DEFAULT_TOPICS,
+  TRASH_DAYS,
   normalizeTag,
   SOURCE_KINDS,
   updateNote,
@@ -18,14 +19,13 @@ import {
   type Note,
   type SourceKind,
 } from '@/core/model/notes';
-import { selectedAtom } from '@/core/state/atoms';
+import { notesUndoAtom, selectedAtom } from '@/core/state/atoms';
 import { cn } from '@/lib/utils';
 import { useEngineOptional } from '../useEngine';
 import { useOpenInModule } from './useOpenInModule';
 import { MODULES as HUB_MODULES, resolveModuleId, SUBJECTS } from '@/hub/model/catalog';
 import { DEFAULT_NOTE_CONTEXT, newId, notesRepo, useAllNotes, useFeatureName } from './useNotes';
 import { AttachmentView } from './Attachments';
-import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { MODULES } from '@/modules/catalog';
 
 const EXHIBIT_MEDIA = MODULES.flatMap((m) => m.media ?? []).filter((m) => m.kind === 'scene3d' && m.sceneId);
@@ -167,8 +167,12 @@ export function NoteEditor() {
     noteEditor.send({ type: 'CLOSE' });
   };
 
+  const setUndo = useSetAtom(notesUndoAtom);
   const remove = async () => {
-    if (existing) await notesRepo.remove(existing.id);
+    if (existing) {
+      await notesRepo.trash(existing.id);
+      setUndo({ ids: [existing.id], at: Date.now() });
+    }
     noteEditor.send({ type: 'CLOSE' });
   };
 
@@ -394,16 +398,9 @@ export function NoteEditor() {
       </div>
       <div className="flex gap-1.5 border-t p-2">
         {existing && (
-          <ConfirmDeleteDialog
-            title="Delete this note?"
-            description={`“${existing.title}”${existing.attachments.length ? ` and its ${existing.attachments.length} attachment${existing.attachments.length === 1 ? '' : 's'}` : ''} will be permanently removed from this device.`}
-            onConfirm={remove}
-            trigger={
-              <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive">
-                <Trash2 className="size-3.5" /> Delete
-              </Button>
-            }
-          />
+          <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive" onClick={remove} title={`Move to Trash — restorable for ${TRASH_DAYS} days`}>
+            <Trash2 className="size-3.5" /> Move to Trash
+          </Button>
         )}
         <div className="flex-1" />
         <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => noteEditor.send({ type: 'CLOSE' })}>

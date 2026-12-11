@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DexieNotesRepository, NotesDb, type NotesRepository } from '@/core/storage/notes-db';
 import { MODULE_IDS, noteContext } from '@/hub/model/catalog';
-import type { Note } from '@/core/model/notes';
+import { liveNotes, trashedNotes, type Note } from '@/core/model/notes';
 import { findNode, subtreeIds } from '@/core/model/tree';
 import { structureForNode } from '@/modules/catalog';
 import { useEngineOptional } from '../useEngine';
@@ -13,13 +13,24 @@ export const DEFAULT_NOTE_CONTEXT = { module: MODULE_IDS.cardiovascular };
 
 export const notesRepo: NotesRepository = new DexieNotesRepository(new NotesDb('human-body-notes', noteContext, DEFAULT_NOTE_CONTEXT));
 
+// Trash grace period: permanently delete expired trashed notes once per app load.
+void notesRepo.purgeExpired().catch(() => {});
+
 export const newId = () => crypto.randomUUID();
 
-/** Live list of all notes. */
-export function useAllNotes(): Note[] | undefined {
+/**
+ * Live list of notes. Deletion records are hidden unless `includeDeleted` (backups/sync need them).
+ */
+export function useAllNotes(opts: { includeDeleted?: boolean } = {}): Note[] | undefined {
   const [notes, setNotes] = useState<Note[]>();
   useEffect(() => notesRepo.watch(setNotes), []);
-  return notes;
+  return useMemo(() => (notes && !opts.includeDeleted ? liveNotes(notes) : notes), [notes, opts.includeDeleted]);
+}
+
+/** Live list of notes in the Trash (newest first). */
+export function useTrash(): Note[] | undefined {
+  const all = useAllNotes({ includeDeleted: true });
+  return useMemo(() => (all ? trashedNotes(all) : undefined), [all]);
 }
 
 /** Display name for a linked feature id (works outside a 3D module too). */

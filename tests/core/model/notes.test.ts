@@ -372,3 +372,71 @@ describe('bulk selection', () => {
     expect([...toggleAllVisible([], new Set(['z']))]).toEqual(['z']);
   });
 });
+
+import { isDeleted, liveNotes, orphanedMedia, tombstone } from '../../../src/core/model/notes';
+
+describe('deletion records', () => {
+  const att = (mediaId?: string) => ({ id: `a-${mediaId}`, kind: 'image' as const, name: 'x', mediaId, createdAt: 't' });
+  it('tombstone wipes content, keeps identity/context, stamps deletedAt = updatedAt', () => {
+    const n = createNote({ title: 'T', body: 'B', topic: 'P', tags: ['x'], features: ['f'], attachments: [att('m1')], context: { module: 'mod_x' } }, NOW, () => 'n');
+    const t = tombstone(n, LATER);
+    expect(t).toEqual({
+      id: 'n', title: '', body: '', topic: '', tags: [], features: [], attachments: [],
+      context: { module: 'mod_x' }, studiedOn: n.studiedOn, createdAt: n.createdAt,
+      updatedAt: LATER.toISOString(), deletedAt: LATER.toISOString(),
+    });
+    expect(isDeleted(t)).toBe(true);
+    expect(isDeleted(n)).toBe(false);
+    expect(liveNotes([n, t])).toEqual([n]);
+  });
+
+  it('newest wins between a deletion and an edit', () => {
+    const n = createNote({ title: 'T' }, NOW, () => 'n');
+    const del = tombstone(n, LATER);
+    expect(planImport([n], [del]).write).toEqual([del]); // newer deletion applies
+    expect(planImport([del], [n]).skipped).toEqual([n]); // older copy can't resurrect
+    const edited = { ...n, title: 'edited later', updatedAt: new Date(LATER.getTime() + 1000).toISOString() };
+    expect(planImport([del], [edited]).write).toEqual([edited]); // edit after deletion wins
+  });
+
+  it('finds media orphaned by a replacement', () => {
+    expect(orphanedMedia({ attachments: [att('m1'), att('m2'), att(undefined)] }, { attachments: [att('m2')] })).toEqual(['m1']);
+    expect(orphanedMedia(undefined, { attachments: [] })).toEqual([]);
+  });
+});
+
+import { expiredTrash, isTrashed, moveToTrash, restoreFromTrash, TRASH_DAYS, trashDaysLeft, trashedNotes } from '../../../src/core/model/notes';
+
+describe('trash', () => {
+  const day = 86_400_000;
+  const base = createNote({ title: 'T' }, NOW, () => 'n');
+  it('moving to trash hides from live, keeps content, bumps updatedAt; restore reverses', () => {
+    const t = moveToTrash(base, LATER);
+    expect(t).toMatchObject({ title: 'T', trashedAt: LATER.toISOString(), updatedAt: LATER.toISOString() });
+    expect(isTrashed(t)).toBe(true);
+    expect(liveNotes([base, t])).toEqual([base]);
+    const later2 = new Date(LATER.getTime() + 1000);
+    const r = restoreFromTrash(t, later2);
+    expect('trashedAt' in r).toBe(false);
+    expect(r.updatedAt).toBe(later2.toISOString());
+    expect(isTrashed(r)).toBe(false);
+    expect(isTrashed(tombstone(t, later2))).toBe(false);
+    expect(planImport([t], [r]).write).toEqual([r]); // a restore elsewhere wins over the older trash state
+  });
+
+  it('days left and expiry after the grace period', () => {
+    const t = moveToTrash(base, NOW);
+    expect(trashDaysLeft(t, NOW)).toBe(TRASH_DAYS);
+    expect(trashDaysLeft(t, new Date(NOW.getTime() + 29.5 * day))).toBe(1);
+    expect(trashDaysLeft(t, new Date(NOW.getTime() + 40 * day))).toBe(0);
+    expect(trashDaysLeft(base, NOW)).toBe(TRASH_DAYS);
+    expect(expiredTrash([t, base], new Date(NOW.getTime() + 29 * day))).toEqual([]);
+    expect(expiredTrash([t, base], new Date(NOW.getTime() + 30 * day))).toEqual([t]);
+  });
+
+  it('lists trashed notes newest first, excluding live and deleted', () => {
+    const a = moveToTrash({ ...base, id: 'a' }, NOW);
+    const b = moveToTrash({ ...base, id: 'b' }, LATER);
+    expect(trashedNotes([a, base, b, tombstone(base, LATER)]).map((n) => n.id)).toEqual(['b', 'a']);
+  });
+});

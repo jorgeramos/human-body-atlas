@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useAtom } from 'jotai';
-import { backupStatus, facets } from '@/core/model/notes';
+import { backupStatus, facets, liveNotes } from '@/core/model/notes';
 import { notesLastExportAtom } from '@/core/state/atoms';
 import { exportNotes, importNotes } from '@/core/storage/notes-db';
 import { DEFAULT_NOTE_CONTEXT, notesRepo, useAllNotes } from './useNotes';
@@ -11,11 +11,13 @@ export type ExportResult = 'saved' | 'downloaded' | 'cancelled';
 
 /** Shared backup/restore actions for personal notes (used by the global menu and the notes panel). */
 export function useBackup() {
-  const notes = useAllNotes();
+  // Backup state includes deletion records: a deletion is a change worth backing up.
+  const everything = useAllNotes({ includeDeleted: true });
+  const notes = useMemo(() => (everything ? liveNotes(everything) : undefined), [everything]);
   const [lastExport, setLastExport] = useAtom(notesLastExportAtom);
   const count = notes?.length ?? 0;
   const persisted = useStoragePersistence(count > 0);
-  const status = useMemo(() => backupStatus(notes ?? [], lastExport, new Date()), [notes, lastExport]);
+  const status = useMemo(() => backupStatus(everything ?? [], lastExport, new Date()), [everything, lastExport]);
 
   /**
    * Export a backup. Chromium: the native "Save as…" picker is opened synchronously inside the
